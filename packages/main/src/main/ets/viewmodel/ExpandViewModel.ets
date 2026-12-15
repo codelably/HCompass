@@ -13,8 +13,7 @@ export default class ExpandViewModel extends BaseViewModel {
   /**
    * 扩展模块卡片数据
    */
-  @Trace
-  readonly cards: ExpandCardItem[] = [
+  private readonly demoCards: ExpandCardItem[] = [
     {
       title: $r("app.string.main_expand_safe_area_title"),
       description: $r("app.string.main_expand_safe_area_desc"),
@@ -30,7 +29,9 @@ export default class ExpandViewModel extends BaseViewModel {
         const DemoNavigator = getContainer().tryResolve<IDemoNavSvc>(DEMO_NAV_SVC_KEY);
         DemoNavigator?.toScreenAdaptDemo()
       }
-    },
+    }
+  ];
+  private readonly baseCards: ExpandCardItem[] = [
     {
       title: $r("app.string.main_expand_immersive_light_title"),
       description: $r("app.string.main_expand_immersive_light_desc"),
@@ -48,4 +49,8 @@ export default class ExpandViewModel extends BaseViewModel {
       }
     }
   ];
+
+  @Trace
+  readonly cards: ExpandCardItem[] = getContainer().has(DEMO_NAV_SVC_KEY) ?
+    this.demoCards.concat(this.baseCards) : this.baseCards;
 }

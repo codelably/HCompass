@@ -64,12 +64,7 @@ if (optionalService) {
 
 ## 服务注销
 
-```typescript
-// 模块销毁时注销服务（在 Module.onDestroy 中）
-onDestroy(): void {
-  getContainer().unregister(MY_SVC_KEY);
-}
-```
+ModuleHost.destroy() 会清空本宿主容器。模块按需在 onDestroy 释放自己的监听或会话。多入口禁止调用全局 getContainer 注销其他入口服务。严格宿主拒绝同一容器重复注册，测试替换可用子容器。
 
 ## 子容器（按需使用）
 

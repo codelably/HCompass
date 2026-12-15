@@ -5,8 +5,7 @@
  */
 
 import { Container } from '@core/di';
-import { FeatureModule, RouteRegistry, ModuleContext } from '@core/module';
-import { NavigationService } from '@core/navigation';
+import { FeatureModule, RouteRegistry } from '@core/module';
 import { ACCOUNT_STORE_REPOSITORY_KEY, DEMO_NAV_SVC_KEY,
   IAccountStoreRepository,
   IDemoNavSvc } from '@shared/contracts';
@@ -16,28 +15,13 @@ import { DemoNavSvcImpl } from './services/DemoNavSvcImpl';
 
 /**
  * 示例模块
- * 实现 FeatureModule 接口，支持自动注册
+ * 实现 FeatureModule 接口，支持显式注册
  */
 export class DemoModule implements FeatureModule {
   /**
    * 模块唯一标识
    */
   readonly moduleId: string = 'demo';
-
-  /**
-   * 模块名称
-   */
-  readonly moduleName: string = '示例模块';
-
-  /**
-   * 模块版本
-   */
-  readonly version: string = '1.0.0';
-
-  /**
-   * 模块依赖
-   */
-  readonly dependencies: string[] = [];
 
   /**
    * 注册 DI 服务
@@ -55,29 +39,6 @@ export class DemoModule implements FeatureModule {
    */
   registerRoutes(registry: RouteRegistry): void {
     RouteGraph.register(registry);
-  }
-
-  /**
-   * 注册路由守卫
-   * @param navigationService 导航服务
-   */
-  registerGuards(navigationService: NavigationService): void {
-    // 示例模块不需要额外的守卫
-  }
-
-  /**
-   * 模块初始化
-   * @param context 模块上下文
-   */
-  async onInit(context: ModuleContext): Promise<void> {
-    console.info(`[DemoModule] 模块初始化完成: ${this.moduleName} v${this.version}`);
-  }
-
-  /**
-   * 模块销毁
-   */
-  onDestroy(): void {
-    console.info(`[DemoModule] 模块已销毁: ${this.moduleName}`);
   }
 }
 

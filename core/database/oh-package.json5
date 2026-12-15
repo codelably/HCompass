@@ -6,6 +6,6 @@
   "author": "",
   "license": "Apache-2.0",
   "dependencies": {
-    "@ibestservices/ibest-orm": "^2.0.3"
+    "@ibestservices/ibest-orm": "2.0.3"
   }
 }

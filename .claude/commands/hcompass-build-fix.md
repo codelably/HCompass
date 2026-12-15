@@ -83,7 +83,7 @@ const builder: WrappedBuilder<[]> = wrapBuilder(myBuilder);
 
 ### 5. 模块初始化失败（循环依赖）
 
-**错误特征**：`Circular dependency detected between modules: A -> B -> A`
+**错误特征**：`Circular dependency: A -> B -> A`
 
 **修复**：
 1. 检查 `<Name>Module.dependencies` 数组中的依赖声明

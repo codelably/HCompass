@@ -1,6 +1,6 @@
 import { CoreServiceKeys, getContainer } from '@core/di';
-import { getModuleRegistry } from '@core/module';
-import { NAV_PATH_STACK_KEY, RouteBuild, NavigationService } from '@core/navigation';
+import { getModuleRegistry, ModuleRegistry } from '@core/module';
+import { NAV_PATH_STACK_KEY, NavigationService } from '@core/navigation';
 import { NetworkConfig } from "@core/network";
 import { MainPage, HdsMainPage } from '@package/main';
 
@@ -14,28 +14,38 @@ export struct NavigationHost {
   /**
    * 导航栈
    */
+  private registry: ModuleRegistry = getModuleRegistry();
   @Provider(NAV_PATH_STACK_KEY)
   navPathStack: NavPathStack = new NavPathStack();
-
   @Param isHds: boolean = false;
+  @Local ready: boolean = false;
+  @Local failed: boolean = false;
+  private visibleHost: boolean = false;
 
   aboutToAppear(): void {
-    // 获取 DI 容器
+    this.visibleHost = true;
     const container = getContainer();
-    let enableNavigationServiceLog = false;
-    if (container.has(CoreServiceKeys.ConfigManager)) {
-      const config = container.resolve<NetworkConfig>(CoreServiceKeys.ConfigManager);
-      enableNavigationServiceLog = config.enableLog ?? false;
+    const existing = container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    if (existing) {
+      this.navPathStack = existing.getPathStack() ?? this.navPathStack;
+    } else {
+      const config = container.tryResolve<NetworkConfig>(CoreServiceKeys.ConfigManager);
+      const navigation = new NavigationService(this.navPathStack, config?.enableLog ?? false);
+      container.register<NavigationService>(CoreServiceKeys.NavigationService, () => navigation);
     }
-    container.register<NavigationService>(
-      CoreServiceKeys.NavigationService,
-      () => new NavigationService(this.navPathStack, enableNavigationServiceLog)
-    );
+    this.registry.bootstrap().then(() => {
+      if (this.visibleHost && this.registry.isBootstrapped()) {
+        this.ready = true;
+      }
+    }).catch(() => {
+      if (this.visibleHost) {
+        this.failed = true;
+      }
+    });
+  }
 
-    const module = getModuleRegistry();
-    if(!module.isBootstrapped()) {
-      module.bootstrap();
-    }
+  aboutToDisappear(): void {
+    this.visibleHost = false;
   }
 
   /**
@@ -45,8 +55,8 @@ export struct NavigationHost {
    */
   @Builder
   PagesMap(name: string) {
-    if (RouteBuild.getBuilder(name) !== undefined) {
-      (RouteBuild.getBuilder(name) as WrappedBuilder<[]>).builder();
+    if (this.registry.routes.getBuilder(name) !== undefined) {
+      (this.registry.routes.getBuilder(name) as WrappedBuilder<[]>).builder();
     }
   }
 
@@ -56,7 +66,11 @@ export struct NavigationHost {
    */
   build() {
     Navigation(this.navPathStack) {
-      if (this.isHds) {
+      if (this.failed) {
+        Text('启动失败，请重新打开应用')
+      } else if (!this.ready) {
+        LoadingProgress().width(32).height(32)
+      } else if (this.isHds) {
         HdsMainPage()
       } else {
         MainPage()

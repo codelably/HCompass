@@ -1,9 +1,4 @@
-/**
- * @file 模块注册器
- * @description 管理功能模块的注册、依赖解析和初始化
- * @author JunBin.Yang
- */
-
+/** 功能包的依赖检查、启动和逆序释放。 */
 import { Container, CoreServiceKeys, getContainer } from '@core/di';
 import { NavigationService } from '@core/navigation';
 import { FeatureModule, ModuleContext, RouteRegistry, DefaultRouteRegistry } from './FeatureModule';
@@ -11,328 +6,239 @@ import { Logger } from '@core/util';
 
 const TAG: string = 'ModuleRegistry';
 
-/**
- * 模块状态
- */
 export enum ModuleState {
-  /**
-   * 已注册，未初始化
-   */
   REGISTERED = 'registered',
-
-  /**
-   * 正在初始化
-   */
   INITIALIZING = 'initializing',
-
-  /**
-   * 已初始化
-   */
   INITIALIZED = 'initialized',
-
-  /**
-   * 初始化失败
-   */
   FAILED = 'failed'
 }
 
-/**
- * 模块信息
- */
+export interface ModuleDiagnostic {
+  moduleId: string;
+  state: ModuleState;
+  phase: string;
+  elapsedMs: number;
+  error?: string;
+}
+
 interface ModuleInfo {
   module: FeatureModule;
-  state: ModuleState;
-  error?: Error;
+  status: ModuleDiagnostic;
 }
 
-/**
- * 模块注册器配置
- */
 export interface ModuleRegistryConfig {
-  /**
-   * DI 容器
-   */
   container?: Container;
-
-  /**
-   * 路由注册器
-   */
   routeRegistry?: RouteRegistry;
-
-  /**
-   * 是否启用日志
-   */
   enableLog?: boolean;
+  strict?: boolean;
 }
 
-/**
- * 模块注册器
- * 负责管理所有功能模块的生命周期
- */
 export class ModuleRegistry {
-  /**
-   * 已注册的模块
-   */
   private modules: Map<string, ModuleInfo> = new Map();
-
-  /**
-   * DI 容器
-   */
+  private started: ModuleInfo[] = [];
   private container: Container;
-
-  /**
-   * 路由注册器
-   */
-  private routeRegistry: RouteRegistry;
-
-  /**
-   * 是否启用日志
-   */
+  readonly routes: RouteRegistry;
   private enableLog: boolean;
-
-  /**
-   * 是否已启动
-   */
+  private strict: boolean;
+  private task?: Promise<void>;
+  private closed: boolean = false;
   private bootstrapped: boolean = false;
 
-  /**
-   * 构造函数
-   * @param config 配置选项
-   */
   constructor(config?: ModuleRegistryConfig) {
     this.container = config?.container ?? getContainer();
-    this.routeRegistry = config?.routeRegistry ?? new DefaultRouteRegistry();
+    this.routes = config?.routeRegistry ?? new DefaultRouteRegistry();
     this.enableLog = config?.enableLog !== false;
+    this.strict = config?.strict ?? false;
   }
 
-  /**
-   * 注册模块
-   * @param module 功能模块
-   */
   register(module: FeatureModule): void {
+    if (this.closed || this.task) {
+      throw new Error('Module registration closed: ' + module.moduleId);
+    }
+    if (!module.moduleId.trim()) {
+      throw new Error('Empty moduleId');
+    }
     if (this.modules.has(module.moduleId)) {
-      this.log(`Module already registered: ${module.moduleId}`);
+      this.problem('Duplicate module: ' + module.moduleId);
       return;
     }
-
-    this.modules.set(module.moduleId, {
-      module,
-      state: ModuleState.REGISTERED
-    });
-
-    this.log(`Module registered: ${module.moduleId}`);
+    const status: ModuleDiagnostic = {
+      moduleId: module.moduleId, state: ModuleState.REGISTERED, phase: 'register', elapsedMs: 0
+    };
+    this.modules.set(module.moduleId, { module, status });
   }
 
-  /**
-   * 批量注册模块
-   * @param modules 功能模块数组
-   */
   registerAll(modules: FeatureModule[]): void {
     for (const module of modules) {
       this.register(module);
     }
   }
 
-  /**
-   * 启动所有模块
-   * 按依赖顺序初始化
-   */
-  async bootstrap(): Promise<void> {
-    if (this.bootstrapped) {
-      this.log('Modules already bootstrapped');
-      return;
+  // 在调用任何业务代码之前保存任务，重入和并发调用共享同一结果。
+  bootstrap(): Promise<void> {
+    if (this.closed) {
+      return Promise.reject(new Error('ModuleRegistry destroyed'));
     }
-
-    this.log('Starting module bootstrap...');
-
-    // 获取拓扑排序后的模块列表
-    const sortedModules = this.topologicalSort();
-
-    // 依次初始化模块
-    for (const moduleId of sortedModules) {
-      await this.initializeModule(moduleId);
+    if (!this.task) {
+      this.task = Promise.resolve().then(() => this.start());
     }
-
-    this.bootstrapped = true;
-    this.log('Module bootstrap completed');
+    return this.task;
   }
 
-  /**
-   * 初始化单个模块
-   * @param moduleId 模块 ID
-   */
-  private async initializeModule(moduleId: string): Promise<void> {
-    const info = this.modules.get(moduleId);
-    if (!info) {
-      throw new Error(`Module not found: ${moduleId}`);
+  private async start(): Promise<void> {
+    try {
+      this.checkActive();
+      const order: ModuleInfo[] = [];
+      const path: string[] = [];
+      const visited = new Set<string>();
+      for (const info of this.modules.values()) {
+        this.visit(info, order, path, visited);
+      }
+      for (const info of order) {
+        this.checkActive();
+        await this.initialize(info);
+      }
+      this.checkActive();
+      this.bootstrapped = true;
+    } catch (e) {
+      this.release();
+      throw e instanceof Error ? e : new Error(String(e));
     }
+  }
 
-    if (info.state === ModuleState.INITIALIZED) {
+  private visit(info: ModuleInfo, order: ModuleInfo[], path: string[], visited: Set<string>): void {
+    const id = info.status.moduleId;
+    if (visited.has(id)) {
       return;
     }
-
-    if (info.state === ModuleState.INITIALIZING) {
-      throw new Error(`Circular dependency detected: ${moduleId}`);
+    if (path.includes(id)) {
+      throw this.failure(info, 'dependencies', 'Circular dependency: ' + path.concat(id).join(' -> '));
     }
+    path.push(id);
+    for (const dep of info.module.dependencies ?? []) {
+      const target = this.modules.get(dep);
+      if (target) {
+        this.visit(target, order, path, visited);
+      } else if (this.strict) {
+        throw this.failure(info, 'dependencies', 'Missing dependency: ' + dep);
+      } else {
+        this.problem(id + ' missing dependency: ' + dep);
+      }
+    }
+    path.pop();
+    visited.add(id);
+    order.push(info);
+  }
 
-    info.state = ModuleState.INITIALIZING;
-    this.log(`Initializing module: ${moduleId}`);
-
+  private async initialize(info: ModuleInfo): Promise<void> {
+    const module = info.module;
+    const status = info.status;
+    const begin = Date.now();
+    this.started.push(info);
+    status.state = ModuleState.INITIALIZING;
     try {
-      const module = info.module;
-
-      // 1. 注册服务
-      if (module.registerServices) {
-        module.registerServices(this.container);
-        this.log(`  - Services registered for: ${moduleId}`);
+      status.phase = 'registerServices';
+      module.registerServices?.(this.container);
+      this.checkActive();
+      status.phase = 'registerRoutes';
+      module.registerRoutes?.(this.routes);
+      this.checkActive();
+      status.phase = 'registerGuards';
+      const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+      if (module.registerGuards) {
+        if (navigation) {
+          module.registerGuards(navigation);
+        } else {
+          this.problem('Missing NavigationService for ' + module.moduleId);
+        }
       }
-
-      // 2. 注册路由
-      if (module.registerRoutes) {
-        module.registerRoutes(this.routeRegistry);
-        this.log(`  - Routes registered for: ${moduleId}`);
-      }
-
-      // 3. 注册守卫
-      const navigationService = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
-      if (module.registerGuards && navigationService) {
-        module.registerGuards(navigationService);
-        this.log(`  - Guards registered for: ${moduleId}`);
-      }
-
-      // 4. 调用初始化钩子
+      this.checkActive();
       if (module.onInit) {
+        status.phase = 'onInit';
         const context: ModuleContext = {
-          container: this.container,
-          routeRegistry: this.routeRegistry,
-          navigationService: navigationService
+          container: this.container, routeRegistry: this.routes, navigationService: navigation,
+          isActive: (): boolean => !this.closed && this.started.includes(info)
         };
         await module.onInit(context);
-        this.log(`  - onInit completed for: ${moduleId}`);
+        this.checkActive();
       }
+      status.phase = 'ready';
+      status.state = ModuleState.INITIALIZED;
+    } catch (e) {
+      throw this.failure(info, status.phase, e instanceof Error ? e.message : String(e));
+    } finally {
+      status.elapsedMs = Date.now() - begin;
+      if (this.enableLog) {
+        Logger.info(status.moduleId + ' ' + status.phase + ' ' + status.elapsedMs + 'ms', TAG);
+      }
+    }
+  }
 
-      info.state = ModuleState.INITIALIZED;
-      this.log(`Module initialized: ${moduleId}`);
-    } catch (error) {
-      info.state = ModuleState.FAILED;
-      info.error = error instanceof Error ? error : new Error(String(error));
-      this.logError(`Module initialization failed: ${moduleId}, error: ${info.error.message}`);
-      throw info.error;
+  private checkActive(): void {
+    if (this.closed) {
+      throw new Error('ModuleRegistry destroyed');
     }
   }
 
-  /**
-   * 拓扑排序
-   * 按依赖关系排序模块
-   * @returns 排序后的模块 ID 列表
-   */
-  private topologicalSort(): string[] {
-    const result: string[] = [];
-    const visited = new Set<string>();
-    const visiting = new Set<string>();
-
-    const visit = (moduleId: string) => {
-      if (visited.has(moduleId)) {
-        return;
-      }
-
-      if (visiting.has(moduleId)) {
-        throw new Error(`Circular dependency detected: ${moduleId}`);
-      }
-
-      visiting.add(moduleId);
-
-      const info = this.modules.get(moduleId);
-      if (info?.module.dependencies) {
-        for (const dep of info.module.dependencies) {
-          if (this.modules.has(dep)) {
-            visit(dep);
-          } else {
-            this.log(`Warning: Dependency not found: ${dep} (required by ${moduleId})`);
-          }
-        }
-      }
-
-      visiting.delete(moduleId);
-      visited.add(moduleId);
-      result.push(moduleId);
-    };
-
-    for (const moduleId of this.modules.keys()) {
-      visit(moduleId);
+  private problem(message: string): void {
+    if (this.strict) {
+      throw new Error(message);
     }
-
-    return result;
-  }
-
-  /**
-   * 获取模块状态
-   * @param moduleId 模块 ID
-   * @returns 模块状态
-   */
-  getModuleState(moduleId: string): ModuleState | undefined {
-    return this.modules.get(moduleId)?.state;
-  }
-
-  /**
-   * 获取所有已注册的模块 ID
-   * @returns 模块 ID 列表
-   */
-  getModuleIds(): string[] {
-    return Array.from(this.modules.keys());
-  }
-
-  /**
-   * 获取模块数量
-   * @returns 模块数量
-   */
-  get size(): number {
-    return this.modules.size;
-  }
-
-  /**
-   * 检查是否已启动
-   * @returns 是否已启动
-   */
-  isBootstrapped(): boolean {
-    return this.bootstrapped;
-  }
-
-  /**
-   * 销毁所有模块
-   */
-  destroy(): void {
-    for (const entry of this.modules.entries()) {
-      const moduleId = entry[0];
-      const info = entry[1];
-      if (info.module.onDestroy) {
-        try {
-          info.module.onDestroy();
-          this.log(`Module destroyed: ${moduleId}`);
-        } catch (error) {
-          this.logError(`Module destroy failed: ${moduleId}`);
-        }
-      }
-    }
-
-    this.modules.clear();
-    this.bootstrapped = false;
-    this.log('All modules destroyed');
-  }
-
-  /**
-   * 记录日志
-   */
-  private log(message: string): void {
     if (this.enableLog) {
       Logger.info(message, TAG);
     }
   }
 
-  /**
-   * 记录错误日志
-   */
-  private logError(message: string): void {
-    Logger.error(message, TAG);
+  private failure(info: ModuleInfo, phase: string, reason: string): Error {
+    const status = info.status;
+    status.phase = phase;
+    status.state = ModuleState.FAILED;
+    status.error = reason;
+    const error = new Error(status.moduleId + ' [' + phase + '] ' + reason);
+    Logger.error(error.message, TAG);
+    return error;
+  }
+
+  getDiagnostics(): ModuleDiagnostic[] {
+    const result: ModuleDiagnostic[] = [];
+    for (const info of this.modules.values()) {
+      const s = info.status;
+      result.push({ moduleId: s.moduleId, state: s.state, phase: s.phase, elapsedMs: s.elapsedMs, error: s.error });
+    }
+    return result;
+  }
+
+  getModuleState(moduleId: string): ModuleState | undefined {
+    return this.modules.get(moduleId)?.status.state;
+  }
+
+  getModuleIds(): string[] {
+    return Array.from(this.modules.keys());
+  }
+
+  get size(): number {
+    return this.modules.size;
+  }
+
+  isBootstrapped(): boolean {
+    return this.bootstrapped;
+  }
+
+  private release(): void {
+    while (this.started.length > 0) {
+      const info = this.started.pop();
+      try {
+        info?.module.onDestroy?.();
+      } catch (e) {
+        Logger.error('Failed to destroy ' + info?.status.moduleId, TAG);
+      }
+    }
+  }
+
+  destroy(): void {
+    this.closed = true;
+    this.bootstrapped = false;
+    this.release();
+    this.modules.clear();
   }
 }

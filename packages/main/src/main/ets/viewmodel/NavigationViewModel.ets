@@ -28,8 +28,7 @@ export default class NavigationViewModel extends BaseViewModel {
   /**
    * 导航模块卡片数据
    */
-  @Trace
-  readonly cards: NavigationCardItem[] = [
+  private readonly demoCards: NavigationCardItem[] = [
     {
       title: $r("app.string.main_navigation_with_args_title"),
       description: $r("app.string.main_navigation_with_args_desc"),
@@ -42,7 +41,9 @@ export default class NavigationViewModel extends BaseViewModel {
       title: $r("app.string.main_navigation_result_title"),
       description: $r("app.string.main_navigation_result_desc"),
       onClick: (): void => this.requestNavigationResult()
-    },
+    }
+  ];
+  private readonly baseCards: NavigationCardItem[] = [
     {
       title: $r("app.string.main_navigation_intercept_title"),
       description: $r("app.string.main_navigation_intercept_desc"),
@@ -52,6 +53,10 @@ export default class NavigationViewModel extends BaseViewModel {
       }
     }
   ];
+
+  @Trace
+  readonly cards: NavigationCardItem[] = getContainer().has(DEMO_NAV_SVC_KEY) ?
+    this.demoCards.concat(this.baseCards) : this.baseCards;
 
   /**
    * 发起结果回传跳转

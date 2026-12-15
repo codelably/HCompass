@@ -22,12 +22,14 @@ export class ServiceContainer implements Container {
    * 父容器引用（用于子容器）
    */
   private parent?: ServiceContainer;
+  private strict: boolean;
 
   /**
    * 构造函数
    * @param parent 父容器（可选）
    */
-  constructor(parent?: ServiceContainer) {
+  constructor(parent?: ServiceContainer, strict: boolean = false) {
+    this.strict = strict;
     this.parent = parent;
   }
 
@@ -39,6 +41,9 @@ export class ServiceContainer implements Container {
    * @param options 注册选项
    */
   register<T>(key: ServiceKey, factory: ServiceFactory<T>, options?: ServiceOptions): void {
+    if (this.strict && this.services.has(key)) {
+      throw new Error(`Duplicate service: ${String(key)}`);
+    }
     const singleton = options?.singleton !== false; // 默认为单例
     const descriptor: ServiceDescriptor<T> = {
       factory,
@@ -147,7 +152,7 @@ export class ServiceContainer implements Container {
    * @returns 子容器实例
    */
   createChild(): Container {
-    return new ServiceContainer(this);
+    return new ServiceContainer(this, this.strict);
   }
 
   /**

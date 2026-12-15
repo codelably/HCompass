@@ -83,6 +83,10 @@ export class NavigationService {
     this.guardManager.register(guard);
   }
 
+  clearGuards(): void {
+    this.guardManager.clear();
+  }
+
   /**
    * 注销路由守卫
    * @param guard 守卫实例

@@ -2,11 +2,11 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import common from "@ohos.app.ability.common";
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
-import { getContainer, CoreServiceKeys } from "@core/di";
+import { setContainer, getContainer, resetContainer, CoreServiceKeys } from "@core/di";
 import { ContextUtil } from '@core/util';
 import { IBestUIInitializer } from "@core/ibestui";
 import { AxiosHttpClient, NetworkConfig } from "@core/network";
-import { getModuleRegistry, destroyModules } from '@core/module';
+import { setModuleRegistry, destroyModules, ModuleHost } from '@core/module';
 import { IBestORMInit } from '@core/database';
 import { LogInterceptor, AuthInterceptor } from './AppInterceptors';
 
@@ -26,6 +26,8 @@ const DOMAIN = 0x0000;
  * @author Joker.X
  */
 export default class EntryAbility extends UIAbility {
+  private host: ModuleHost = new ModuleHost();
+
   /**
    * 应用创建时调用
    * 初始化应用上下文、设置颜色模式、注册路由
@@ -35,11 +37,12 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     try {
       this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-      // 初始化框架
-      this.InitializerFramework(this.context);
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
+    setContainer(this.host.container);
+    setModuleRegistry(this.host.registry);
+    this.InitializerFramework(this.context);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
@@ -60,9 +63,13 @@ export default class EntryAbility extends UIAbility {
    * 释放应用上下文、注销路由
    */
   onDestroy(): void {
-    // 销毁所有模块
+    // 只清理本入口仍持有的全局引用
     try {
-      destroyModules();
+      this.host.destroy();
+      destroyModules(this.host.registry);
+      if (getContainer() === this.host.container) {
+        resetContainer();
+      }
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to destroy modules. Cause: %{public}s', JSON.stringify(err));
     }
@@ -106,7 +113,7 @@ export default class EntryAbility extends UIAbility {
       IBestORMInit(context, { name: "app.db" });
 
       // 获取 DI 容器
-      const container = getContainer();
+      const container = this.host.container;
 
       // 注入初始化配置
       const NetConf: NetworkConfig = {
@@ -135,7 +142,7 @@ export default class EntryAbility extends UIAbility {
       })
 
       // 获取模块注册器
-      const module = getModuleRegistry();
+      const module = this.host.registry;
 
       // 注册模块
       module.register(createMainModule());
@@ -144,6 +151,7 @@ export default class EntryAbility extends UIAbility {
       module.register(createDemoModule());
       module.register(createSpatializationModule());
     } catch (err) {
+      this.host.destroy();
       hilog.error(DOMAIN, 'testTag', '[Framework] Framework init error: %{public}s', JSON.stringify(err));
     }
   }

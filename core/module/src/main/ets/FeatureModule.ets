@@ -59,6 +59,9 @@ export interface ModuleContext {
    * 导航服务（可选，用于注册守卫）
    */
   navigationService?: NavigationService;
+
+  /** 异步回调提交结果前检查宿主是否仍有效。 */
+  isActive?: () => boolean;
 }
 
 /**
@@ -82,7 +85,7 @@ export interface FeatureModule {
   readonly version?: string;
 
   /**
-   * 模块依赖的其他模块 ID 列表
+   * 必须先完成初始化的模块 ID，仅在当前注册器生效
    */
   readonly dependencies?: string[];
 
@@ -106,7 +109,7 @@ export interface FeatureModule {
 
   /**
    * 模块初始化
-   * 在所有注册完成后调用
+   * 在当前模块注册完成后调用，后续模块可能尚未注册
    * @param context 模块上下文
    */
   onInit?(context: ModuleContext): Promise<void> | void;

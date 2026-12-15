@@ -1,11 +1,11 @@
 /**
  * @file 认证模块
- * @description 实现 FeatureModule 接口，提供模块自动注册
+ * @description 实现 FeatureModule 接口，提供模块显式注册
  * @author JunBin.Yang
  */
 
-import { Container, CoreServiceKeys, getContainer } from '@core/di';
-import { FeatureModule, RouteRegistry, ModuleContext } from '@core/module';
+import { Container } from '@core/di';
+import { FeatureModule, RouteRegistry } from '@core/module';
 import { NavigationService, RouteGuard, RouteContext, GuardResult } from '@core/navigation';
 import { AuthRoutes, AUTH_NAV_SVC_KEY, AUTH_REPOSITORY_KEY, IAuthNavSvc, UserRoutes } from '@shared/contracts';
 import { IAuthRepository } from '@shared/contracts';
@@ -16,28 +16,13 @@ import { getUserState } from '@shared/state';
 
 /**
  * 认证模块
- * 实现 FeatureModule 接口，支持自动注册
+ * 实现 FeatureModule 接口，支持显式注册
  */
 export class AuthModule implements FeatureModule {
   /**
    * 模块唯一标识
    */
   readonly moduleId: string = 'auth';
-
-  /**
-   * 模块名称
-   */
-  readonly moduleName: string = '认证模块';
-
-  /**
-   * 模块版本
-   */
-  readonly version: string = '1.0.0';
-
-  /**
-   * 模块依赖
-   */
-  readonly dependencies: string[] = [];
 
   /**
    * 注册 DI 服务
@@ -64,22 +49,7 @@ export class AuthModule implements FeatureModule {
    */
   registerGuards(navigationService: NavigationService): void {
     // 注册认证守卫（保护需要登录的页面）
-    navigationService.registerGuard(new AuthGuard());
-  }
-
-  /**
-   * 模块初始化
-   * @param context 模块上下文
-   */
-  async onInit(context: ModuleContext): Promise<void> {
-    console.info(`[AuthModule] 模块初始化完成: ${this.moduleName} v${this.version}`);
-  }
-
-  /**
-   * 模块销毁
-   */
-  onDestroy(): void {
-    console.info(`[AuthModule] 模块已销毁: ${this.moduleName}`);
+    navigationService.registerGuard(new AuthGuard(navigationService));
   }
 }
 
@@ -88,6 +58,12 @@ export class AuthModule implements FeatureModule {
  * 保护需要登录才能访问的页面
  */
 class AuthGuard implements RouteGuard {
+  private navigation: NavigationService;
+
+  constructor(navigation: NavigationService) {
+    this.navigation = navigation;
+  }
+
   /**
    * 守卫名称
    */
@@ -145,8 +121,7 @@ class AuthGuard implements RouteGuard {
    */
   onReject(context: RouteContext, result: GuardResult): void {
     // 跳转到登录页
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
-    navigation?.navigateTo(AuthRoutes.Login, context.params);
+    this.navigation.navigateTo(AuthRoutes.Login, context.params);
   }
 }
 

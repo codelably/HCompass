@@ -61,6 +61,9 @@ export struct CorePage {
   private CoreContent() {
     MediumPaddingVerticalScroll() {
       ColumnBase({ widthValue: P100 }) {
+        if (this.vm.cards.length === 0) {
+          Text('当前组合未启用示例功能')
+        }
         if (this.counterState.count > 0) {
           this.CounterCard();
           SpaceVerticalLarge();

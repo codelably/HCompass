@@ -4,9 +4,7 @@
  * @author JunBin.Yang
  */
 
-import { Container, getContainer } from '@core/di';
-import { NavigationService } from '@core/navigation';
-import { FeatureModule, RouteRegistry, DefaultRouteRegistry } from './FeatureModule';
+import { FeatureModule } from './FeatureModule';
 import { ModuleRegistry, ModuleRegistryConfig, ModuleState } from './ModuleRegistry';
 
 /**
@@ -77,8 +75,8 @@ export function getModuleState(moduleId: string): ModuleState | undefined {
 /**
  * 销毁全局模块注册器
  */
-export function destroyModules(): void {
-  if (globalRegistry) {
+export function destroyModules(expected?: ModuleRegistry): void {
+  if (globalRegistry && (!expected || expected === globalRegistry)) {
     globalRegistry.destroy();
     globalRegistry = undefined;
   }

@@ -1,322 +1,87 @@
-# 模块注册系统 (core/module)
+# 功能模块与启动诊断
 
-## 介绍
-
-`@core/module` 模块提供功能模块的自动注册和生命周期管理，支持：
-
-- **模块化架构**：将应用拆分为独立的功能模块
-- **依赖管理**：自动解析模块依赖并按顺序初始化
-- **自动注册**：自动注册服务、路由、守卫
-- **生命周期管理**：统一管理模块的初始化和销毁
-
-## 核心概念
-
-### 功能模块 (FeatureModule)
-
-功能模块是一个实现了 `FeatureModule` 接口的对象：
+一个入口只需要一个 `ModuleHost`。它持有独立的 `ServiceContainer`、`ScopedRouteRegistry` 和 `ModuleRegistry`。下面的例子不使用导航，可以放进独立宿主的启动方法。
 
 ```typescript
-interface FeatureModule {
-  readonly moduleId: string;           // 模块唯一标识
-  readonly moduleName?: string;        // 模块名称
-  readonly version?: string;           // 模块版本
-  readonly dependencies?: string[];    // 依赖的模块 ID
-
-  registerServices?(container: Container): void;
-  registerRoutes?(registry: RouteRegistry): void;
-  registerGuards?(navigationService: NavigationService): void;
-  onInit?(context: ModuleContext): Promise<void> | void;
-  onDestroy?(): void;
-}
-```
-
-### 模块注册器 (ModuleRegistry)
-
-模块注册器负责管理所有功能模块的注册、依赖解析和初始化。
-
-### 模块上下文 (ModuleContext)
-
-```typescript
-interface ModuleContext {
-  container: Container;                    // DI 容器
-  routeRegistry: RouteRegistry;            // 路由注册器
-  navigationService?: NavigationService;  // 导航服务
-}
-```
-
-## 快速开始
-
-### 1. 创建功能模块
-
-```typescript
-import { FeatureModule, RouteRegistry, ModuleContext } from '@core/module';
 import { Container } from '@core/di';
-import { NavigationService, createAuthGuard } from '@core/navigation';
+import { FeatureModule, ModuleHost } from '@core/module';
 
-export class UserModule implements FeatureModule {
-  readonly moduleId = 'user';
-  readonly moduleName = '用户模块';
-  readonly version = '1.0.0';
-  readonly dependencies = ['auth'];  // 依赖 auth 模块
+class OrderModule implements FeatureModule {
+  readonly moduleId: string = 'order';
 
   registerServices(container: Container): void {
-    container.register('UserService', () => new UserServiceImpl());
-    container.register('UserRepository', () => new UserRepository());
+    container.register<string>('order.title', () => '订单');
   }
+}
 
-  registerRoutes(registry: RouteRegistry): void {
-    registry.register('user/profile', wrapBuilder(ProfileNav));
-    registry.register('user/settings', wrapBuilder(SettingsNav));
-  }
-
-  registerGuards(navigationService: NavigationService): void {
-    navigationService.registerGuard(createAuthGuard({
-      protectedRoutes: ['user/profile', 'user/settings'],
-      loginRoute: 'auth/login',
-      isAuthenticated: () => userState.isLoggedIn()
-    }));
-  }
-
-  onInit(context: ModuleContext): void {
-    console.log('User module initialized');
-  }
-
-  onDestroy(): void {
-    console.log('User module destroyed');
-  }
+async function start(host: ModuleHost): Promise<string> {
+  host.registry.register(new OrderModule());
+  await host.registry.bootstrap();
+  return host.container.resolve<string>('order.title');
 }
 ```
 
-### 2. 注册和启动模块
+宿主创建时保存 `new ModuleHost()`，销毁时调用 `host.destroy()`。同一模块类可以为多个宿主分别实例化。不要把实例或容器缓存在跨窗口共用的静态变量里。
 
-```typescript
-import { registerModules, bootstrapModules, setNavigationService } from '@core/module';
-import { NavigationService } from '@core/navigation';
+## 先决定需要哪些字段
 
-// 在 EntryAbility 中
-onCreate(): void {
-  // 注册所有模块
-  registerModules([
-    new AuthModule(),
-    new UserModule(),
-    new DemoModule()
-  ]);
-}
+| 字段 | 使用规则 |
+| --- | --- |
+| moduleId | 当前注册器内唯一的非空稳定标识。改名时同步依赖声明和状态查询 |
+| dependencies | 可选。仅列出必须先完成初始化的模块 ID。没有时直接省略 |
+| moduleName、version | 兼容旧代码的可选属性。展示名由 UI 管理，包版本维护在 oh-package.json5 |
 
-onWindowStageCreate(windowStage: window.WindowStage): void {
-  // 设置导航服务
-  const navService = new NavigationService(navPathStack);
-  setNavigationService(navService);
+例如个人资料由认证守卫保护，示例里的 user 保留 `readonly dependencies: string[] = ['auth']`。只有点击卡片才需要的可选模块，先用 `container.has(key)` 判断是否显示入口。包编译依赖仍在清单中声明。模块依赖只在当前注册器内排序，不跨 HAP 启动 Ability。
 
-  // 启动所有模块
-  bootstrapModules().then(() => {
-    console.log('All modules bootstrapped');
-  });
-}
-```
+## 一次启动的顺序
 
-## API 参考
+1. 用 `register` 或 `registerAll` 显式装配。需要守卫时先调用 `host.bindNavigation(stack)`，将返回的服务与页面实际使用的栈绑定。同一宿主只绑定一次。
+2. 调用 `bootstrap()` 立即关闭注册。先检查整张依赖图并排序，随后逐模块执行 `registerServices → registerRoutes → registerGuards → onInit`。无依赖约束的同级模块按注册顺序遍历。
+3. 当前模块的 `onInit` 完成后才开始下一个模块。等待整次启动成功后再挂载依赖其他模块的首页。并发调用同一注册器的 `bootstrap()` 共享一次任务和结果。
+4. 出错后逆序调用已经开始初始化的模块的 `onDestroy`，包括部分初始化的失败模块。尚未开始的模块不执行清理。宿主应读取诊断，调用 `host.destroy()`，重试时重新创建宿主和模块。
+5. 正常销毁同样逆序释放。重复销毁不会重复调用钩子。仅销毁注册器无法清空外部注入的容器和路由表，使用 `ModuleHost` 时应销毁整个宿主。
 
-### 全局函数
+### 异步任务
 
-| 函数 | 说明 |
-|------|------|
-| `registerModule(module)` | 注册单个模块 |
-| `registerModules(modules)` | 批量注册模块 |
-| `bootstrapModules()` | 启动所有模块 |
-| `getModuleState(moduleId)` | 获取模块状态 |
-| `setNavigationService(navService)` | 设置导航服务 |
-| `destroyModules()` | 销毁所有模块 |
-| `resetModuleRegistry()` | 重置模块注册器 |
-| `getModuleRegistry()` | 获取全局模块注册器 |
-
-### ModuleRegistry
-
-| 方法 | 说明 |
-|------|------|
-| `register(module)` | 注册模块 |
-| `registerAll(modules)` | 批量注册模块 |
-| `bootstrap()` | 启动所有模块 |
-| `getModuleState(moduleId)` | 获取模块状态 |
-| `getModuleIds()` | 获取所有模块 ID |
-| `isBootstrapped()` | 是否已启动 |
-| `setNavigationService(navService)` | 设置导航服务 |
-| `destroy()` | 销毁所有模块 |
-
-### ModuleState
-
-```typescript
-enum ModuleState {
-  REGISTERED = 'registered',     // 已注册
-  INITIALIZING = 'initializing', // 正在初始化
-  INITIALIZED = 'initialized',   // 已初始化
-  FAILED = 'failed'              // 初始化失败
-}
-```
-
-## 模块依赖
-
-模块可以声明依赖其他模块，系统会自动按依赖顺序初始化：
-
-```typescript
-export class OrderModule implements FeatureModule {
-  readonly moduleId = 'order';
-  readonly dependencies = ['auth', 'user', 'product'];  // 依赖这些模块
-
-  // ...
-}
-```
-
-依赖解析规则：
-1. 被依赖的模块先初始化
-2. 循环依赖会抛出错误
-3. 缺失的依赖会打印警告但不阻止初始化
-
-## 继承 BaseModule
-
-```typescript
-import { BaseModule, RouteRegistry } from '@core/module';
-import { Container } from '@core/di';
-
-export class ProductModule extends BaseModule {
-  readonly moduleId = 'product';
-  readonly moduleName = '商品模块';
-  readonly dependencies = ['auth'];
-
-  registerServices(container: Container): void {
-    container.register('ProductService', () => new ProductServiceImpl());
-  }
-
-  registerRoutes(registry: RouteRegistry): void {
-    registry.register('product/list', wrapBuilder(ProductListNav));
-    registry.register('product/detail', wrapBuilder(ProductDetailNav));
-  }
-}
-```
-
-## 完整示例
-
-### 应用入口配置
-
-```typescript
-// entry/src/main/ets/entryability/EntryAbility.ets
-import { UIAbility } from '@kit.AbilityKit';
-import { window } from '@kit.ArkUI';
-import {
-  registerModules,
-  bootstrapModules,
-  setNavigationService,
-  destroyModules
-} from '@core/module';
-import { NavigationService } from '@core/navigation';
-import { AuthModule } from '@package/auth';
-import { UserModule } from '@package/user';
-import { ProductModule } from '@package/product';
-
-export default class EntryAbility extends UIAbility {
-  private navService?: NavigationService;
-
-  onCreate(): void {
-    // 注册所有功能模块
-    registerModules([
-      new AuthModule(),
-      new UserModule(),
-      new ProductModule()
-    ]);
-  }
-
-  async onWindowStageCreate(windowStage: window.WindowStage): Promise<void> {
-    windowStage.loadContent('view/EntryPage', async () => {
-      // 创建导航服务
-      this.navService = new NavigationService(navPathStack);
-      setNavigationService(this.navService);
-
-      // 启动所有模块
-      await bootstrapModules();
-    });
-  }
-
-  onDestroy(): void {
-    // 销毁所有模块
-    destroyModules();
-  }
-}
-```
-
-### 功能包结构
-
-```
-packages/
-├── package-auth/
-│   ├── src/
-│   │   ├── AuthModule.ts      # 模块定义
-│   │   ├── services/          # 服务实现
-│   │   ├── views/             # 页面视图
-│   │   └── navigation/        # 路由定义
-│   └── oh-package.json5
-│
-├── package-user/
-│   ├── src/
-│   │   ├── UserModule.ts
-│   │   └── ...
-│   └── oh-package.json5
-│
-└── package-product/
-    ├── src/
-    │   ├── ProductModule.ts
-    │   └── ...
-    └── oh-package.json5
-```
-
-## 最佳实践
-
-### 1. 模块职责单一
-
-每个模块只负责一个业务域：
-- `auth` - 认证相关
-- `user` - 用户相关
-- `product` - 商品相关
-- `order` - 订单相关
-
-### 2. 合理声明依赖
-
-只声明直接依赖，不要声明传递依赖：
-```typescript
-// 好
-readonly dependencies = ['auth'];
-
-// 避免（如果 auth 已经依赖 core）
-readonly dependencies = ['auth', 'core'];
-```
-
-### 3. 在 onInit 中做初始化
+`destroy()` 无法强制停止业务 Promise。模块启动了订阅、计时器或网络请求时，在 `onDestroy` 取消，并在每个可能晚到的异步回调里检查有效性。
 
 ```typescript
 async onInit(context: ModuleContext): Promise<void> {
-  // 加载配置
-  await this.loadConfig();
-
-  // 初始化缓存
-  this.initCache();
-
-  // 预加载数据
-  await this.preloadData();
+  const result = await this.repository.load();
+  if (context.isActive?.() === false) {
+    return;
+  }
+  this.state.update(result);
 }
 ```
 
-## 文件结构
+## 定位失败
 
+```typescript
+try {
+  await host.registry.bootstrap();
+} catch (error) {
+  for (const item of host.registry.getDiagnostics()) {
+    if (item.state === ModuleState.FAILED) {
+      console.error(item.moduleId, item.phase, item.elapsedMs, item.error);
+    }
+  }
+  host.destroy();
+}
 ```
-core/module/
-├── Index.ets                      # 模块导出
-├── oh-package.json5               # 包配置
-├── hvigorfile.ts                  # 构建配置
-├── BuildProfile.ets               # 构建配置
-└── src/main/
-    ├── module.json5               # 模块配置
-    └── ets/
-        ├── FeatureModule.ets      # 模块接口定义
-        ├── ModuleRegistry.ets     # 模块注册器
-        ├── GlobalModuleRegistry.ets # 全局注册器
-        └── BaseModule.ets         # 模块基类
-```
+
+从 `@core/module` 导入 `ModuleState`。快照记录各模块最近一次启动状态和阶段，耗时单位为毫秒，依赖检查阶段尚未执行初始化，耗时为零。销毁后清空记录。生产日志避免输出用户数据和凭据。
+
+| 现象 | 排查位置 |
+| --- | --- |
+| Duplicate module / Empty moduleId | 核对宿主清单，注册阶段同步抛错，尚未进入启动任务 |
+| Missing dependency / Circular dependency | 按错误给出的依赖链调整装配。不要用修改注册顺序掩盖环 |
+| Duplicate service / Duplicate route | 查找同一宿主内重复的 Key 或路由名。子容器可以覆盖父容器 |
+| Missing NavigationService | 在启动前创建导航栈并绑定。纯服务包不要生成空守卫 |
+| Module registration closed | 把注册移至首次启动之前。动态热插拔不在本版本范围内 |
+
+## 兼容模式
+
+`new ModuleHost()` 默认严格。用 `new ModuleHost(false)` 可暂时允许重复模块保留首个、重复服务和路由覆盖、缺依赖或缺导航服务时记日志继续。循环依赖、空 ID、启动后追加和销毁后重启始终拒绝。
+
+直接使用 `new ModuleRegistry()` 仍默认使用全局容器和静态路由表。传入 `strict: true` 只约束注册器本身。服务与路由冲突检查取决于注入的容器和路由表。新项目推荐直接使用宿主。

@@ -10,7 +10,7 @@ export { DefaultRouteRegistry } from './src/main/ets/FeatureModule';
 
 // 模块注册器导出
 export { ModuleRegistry, ModuleState } from './src/main/ets/ModuleRegistry';
-export type { ModuleRegistryConfig } from './src/main/ets/ModuleRegistry';
+export type { ModuleRegistryConfig, ModuleDiagnostic } from './src/main/ets/ModuleRegistry';
 
 // 全局模块注册器导出
 export {
@@ -22,3 +22,5 @@ export {
 
 // 模块基类导出
 export { BaseModule } from './src/main/ets/BaseModule';
+
+export { ModuleHost, ScopedRouteRegistry } from './src/main/ets/ModuleHost';

@@ -105,56 +105,43 @@ HCompass/
 
 ### 环境要求
 
-- **DevEco Studio** 5.0 或更高版本
-- **HarmonyOS SDK**：最新稳定版
-- **Node.js** 18.0+
+- HarmonyOS 6.1.0（API 23），兼容该 SDK 的 DevEco Studio 或 command-line-tools
+- Node.js 24 用于脚手架验证和逻辑测试
 
-### 获取代码
+### 创建 HCompass 2.0 项目
 
 ```bash
 git clone https://github.com/codelably/HCompass.git
 cd HCompass
+node tools/hcompass.cjs init ../Shop minimal com.example.shop
+cd ../Shop
+node tools/hcompass.cjs add order service
+node tools/hcompass.cjs add report route
+node tools/hcompass.cjs check
+ohpm install --all
+hvigorw -p product=default assembleHap
 ```
 
-### 运行项目
+将 minimal 换成 multi 可生成双 HAP 工程。full 包含五个示例包，no-demo 去掉演示包与相关卡片。请在完整源码仓库执行 init 并使用新目录，生成器不复制签名或本地 SDK 配置。打开新工程后为实际包名配置签名。
 
-1. 使用 DevEco Studio 打开项目根目录
-2. 等待依赖同步完成
-3. 运行 `entry` 模块进入应用
+### 构建与回归
 
-### 构建
+在框架根目录运行以下命令。Windows PowerShell 7 也可用 `./tools/build.ps1` 完成依赖检查、安装和打包。
 
 ```bash
-hvigorw assembleHap -p product=default
+node --test tests/*.test.cjs
+ohpm install --all
+hvigorw --mode module -p module=module@default -p product=default test
+hvigorw --mode module -p module=entry@default -p product=default default@PackingCheck
 ```
+
+使用兼容的 OpenHarmony 本地测试签名时，向构建脚本传入 `-SigningDir` 或设置 `HCOMPASS_SIGNING_DIR`。未配置时只打包。不要将凭据和签名输出提交到仓库。详见 [2.0 版本说明](CHANGELOG.md)。
 
 ## 功能包开发
 
-每个功能包遵循标准结构：
+`FeatureModule` 只要求稳定的 moduleId。按需实现注册与生命周期方法，只有确实需要等待其他模块完成初始化时才声明 dependencies。新宿主使用 `ModuleHost`，先绑定导航栈，再注册和等待启动，最后在入口销毁时调用 destroy。完整示例保留原有的全局便捷访问方式，多入口模板把容器和路由表隔离在各自的宿主内。
 
-```
-packages/user/
-├── navigation/             # 导航构建器
-├── services/               # 服务实现
-│   └── UserServiceImpl.ets
-├── view/                   # 页面
-│   ├── UserProfilePage.ets
-│   └── UserSettingsPage.ets
-├── viewmodels/             # ViewModel
-│   ├── UserProfileViewModel.ets
-│   └── UserSettingsViewModel.ets
-├── models/                 # 数据模型（可选）
-├── components/             # 组件（可选）
-└── UserModule.ets          # 功能包生命周期
-```
-
-创建新功能包的步骤：
-
-1. 在 `packages/` 目录下创建新的功能包目录
-2. 在 Shared 层定义契约（如需对外提供服务）
-3. 在功能包内实现业务逻辑和 Module 生命周期
-4. 在 Entry 层注册功能包模块
-5. 参考 `packages/demo` 获取完整示例
+参阅[模块运行时与启动诊断](core/module/README.md)。
 
 ## 技术栈
 

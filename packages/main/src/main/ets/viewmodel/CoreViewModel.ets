@@ -13,7 +13,7 @@ export default class CoreViewModel extends BaseViewModel {
    * 核心模块卡片数据
    */
   @Trace
-  readonly cards: CoreCardItem[] = [
+  readonly cards: CoreCardItem[] = getContainer().has(DEMO_NAV_SVC_KEY) ? [
     {
       title: $r("app.string.main_core_network_demo_title"),
       description: $r("app.string.main_core_network_demo_desc"),
@@ -62,5 +62,5 @@ export default class CoreViewModel extends BaseViewModel {
         DemoNavigator?.toNetworkRequest();
       }
     }
-  ];
+  ] : [];
 }
