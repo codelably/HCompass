@@ -1,9 +1,12 @@
-<p align="center">
+<!--p align="center">
   <img alt="HCompass Logo" src="https://hcompass.codelably.com/storecache_/hcompass/assets/images/logo.svg" width="100">
-</p>
+</p-->
 
 <div align="center">
     <img alt="HCompass Logo" src="https://hcompass.codelably.com/storecache_/hcompass/assets/images/hcompass.svg" alt="HCompass" width="350">
+</div>
+<div align="center">
+  <a href="https://gitcode.com/codelably/HCompass"><img alt="AtomGit G-Star" src="https://gitcode.com/codelably/HCompass/star/new_badge.svg"></a>
 </div>
 
 <p align="center">
