@@ -21,9 +21,16 @@ function dependencies(dir) {
   return Object.entries(manifest(dir).dependencies ?? {}).filter(([, spec]) => spec.startsWith('file:'))
     .map(([name, spec]) => {
       const target = path.resolve(dir, spec.slice(5));
-      if (manifest(target).name !== name) throw Error('Dependency mismatch: ' + name);
+      // 本地 HAR 是构建产物，Native .so 的类型包随所在模块一起交付。
+      if (target.endsWith('.har') && fs.statSync(target).isFile()) return null;
+      const pkg = manifest(target);
+      if (pkg.name !== name) throw Error('Dependency mismatch: ' + name);
+      if (name.endsWith('.so') && path.dirname(target) === path.join(dir, 'src/main/cpp/types')) {
+        if (!pkg.types || !fs.statSync(path.resolve(target, pkg.types)).isFile()) throw Error('Missing types: ' + name);
+        return null;
+      }
       return target;
-    });
+    }).filter(Boolean);
 }
 function feature(base, id, kind) {
   if (!/^[a-z][a-z0-9_]*$/.test(id || '') || !['service', 'route'].includes(kind)) {
@@ -62,7 +69,7 @@ function feature(base, id, kind) {
 function init(destination, preset, bundle) {
   const dest = path.resolve(destination);
   const relative = path.relative(root, dest).split(path.sep)[0];
-  if (['tools', 'entry', 'core', 'packages', 'shared', 'appscope', 'hvigor', 'signature', '.git'].includes(relative.toLowerCase())) {
+  if (['tools', 'entry', 'core', 'kits', 'packages', 'shared', 'appscope', 'hvigor', 'signature', '.git'].includes(relative.toLowerCase())) {
     throw Error('Choose a directory outside the source trees');
   }
   if (fs.existsSync(dest)) throw Error('Choose a new directory: ' + dest);

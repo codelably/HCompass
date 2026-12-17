@@ -1,3 +1,8 @@
+# HCompass 2.1
+
+- 新增可独立接入的 Kits 目录，首个能力库 [HCastHub](kits/hcasthub/README.md) 1.0.0 支持单路屏幕镜像和伴音。
+- 脚手架检查支持本地 HAR 和 Native 类型声明包。
+
 # HCompass 2.0.0
 
 本次大版本合并五个阶段的改动。示例应用版本为 2.0.0，核心模块 di、navigation 和 module 同步升级。其余包独立维护版本。

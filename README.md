@@ -95,6 +95,9 @@ HCompass/
 │   ├── state/              # 共享状态
 │   └── types/              # 类型定义
 │
+├── kits/                   # 可独立使用的三方库能力
+│   └── hcasthub/           # 局域网镜像接收端
+│
 ├── packages/               # 业务功能包层
 │   ├── auth/               # 认证功能包
 │   ├── demo/               # 示例功能包
@@ -111,7 +114,7 @@ HCompass/
 - HarmonyOS 6.1.0（API 23），兼容该 SDK 的 DevEco Studio 或 command-line-tools
 - Node.js 24 用于脚手架验证和逻辑测试
 
-### 创建 HCompass 2.0 项目
+### 创建 HCompass 项目
 
 ```bash
 git clone https://github.com/codelably/HCompass.git
@@ -139,6 +142,12 @@ hvigorw --mode module -p module=entry@default -p product=default default@Packing
 ```
 
 使用兼容的 OpenHarmony 本地测试签名时，向构建脚本传入 `-SigningDir` 或设置 `HCOMPASS_SIGNING_DIR`。未配置时只打包。不要将凭据和签名输出提交到仓库。详见 [2.0 版本说明](CHANGELOG.md)。
+
+## Kits 能力库
+
+[HCastHub](kits/hcasthub/README.md) 提供局域网屏幕镜像接收、伴音和会话控制。可独立接入普通 HAP，已使用 HarmonyOS API 23 SDK 验证 ARM64 构建和接入。
+
+四种脚手架模板均不包含 Kits。只在使用该能力的模块中引入依赖，按各 Kit 的说明配置权限并核对许可。
 
 ## 功能包开发
 
@@ -172,4 +181,4 @@ hvigorw --mode module -p module=entry@default -p product=default default@Packing
 
 ## 许可证
 
-本项目基于 MIT 协议，请自由地享受和参与开源。
+HCompass 框架采用 MIT 许可。可选 Kit 以各自目录中的许可证为准。[HCastHub](kits/hcasthub/LICENSE) 使用 GPL-3.0，集成和分发前请核对相关要求。

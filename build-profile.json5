@@ -139,6 +139,10 @@
     {
       "name": "spatialization_demo",
       "srcPath": "./packages/spatialization",
+    },
+    {
+      "name": "codelably_hcasthub",
+      "srcPath": "./kits/hcasthub"
     }
   ]
 }
