@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "description": "HCastHub 局域网屏幕镜像接收端，提供视频、伴音与会话控制。",
   "main": "Index.ets",
-  "author": "codelably",
+  "author": {
+    "name": "codelably",
+    "url": "https://github.com/codelably"
+  },
   "license": "GPL-3.0",
   "repository": "https://gitcode.com/codelably/HCompass",
   "keywords": [
