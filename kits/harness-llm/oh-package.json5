@@ -1,0 +1,20 @@
+{
+  "name": "@codelably/harness-llm",
+  "version": "1.0.0",
+  "description": "独立的 ArkTS 多模型客户端，支持流式文本、函数调用和服务配置。",
+  "main": "Index.ets",
+  "author": {
+    "name": "codelably",
+    "url": "https://github.com/codelably"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/codelably/HCompass",
+  "homepage": "https://hcompass.codelably.com/harness/llm.html",
+  "keywords": [
+    "HarmonyOS",
+    "ArkTS",
+    "harness-llm",
+    "SSE"
+  ],
+  "dependencies": {}
+}

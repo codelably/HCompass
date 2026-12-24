@@ -1,0 +1,11 @@
+{
+  "module": {
+    "name": "harness_workbench",
+    "type": "har",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "apiType": "stageMode",
+  "buildOption": {
+    "externalNativeOptions": {
+      "path": "./src/main/cpp/CMakeLists.txt",
+      "arguments": "-DOHOS_STL=c++_static",
+      "cppFlags": "-fno-exceptions -fno-rtti -fvisibility=hidden",
+      "abiFilters": ["arm64-v8a", "x86_64"]
+    },
+    "arkOptions": {
+      "byteCodeHar": false
+    }
+  },
+  "targets": [
+    {
+      "name": "default"
+    }
+  ]
+}

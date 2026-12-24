@@ -1,0 +1,12 @@
+{
+  "id": "codelably.actions",
+  "version": "1.0.0",
+  "title": "会议行动清单",
+  "summary": "按行或标点拆分，去重后提交本地待办审批。",
+  "kind": "workflow",
+  "steps": [
+    "split",
+    "unique",
+    "save_todos"
+  ]
+}

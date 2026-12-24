@@ -1,0 +1,60 @@
+{
+  "color": [
+    {
+      "name": "wb_bg",
+      "value": "#18191B"
+    },
+    {
+      "name": "wb_soft",
+      "value": "#212326"
+    },
+    {
+      "name": "wb_text",
+      "value": "#F2F4F8"
+    },
+    {
+      "name": "wb_muted",
+      "value": "#ACB3C0"
+    },
+    {
+      "name": "wb_accent",
+      "value": "#92B1FF"
+    },
+    {
+      "name": "wb_action",
+      "value": "#365CCD"
+    },
+    {
+      "name": "wb_tint",
+      "value": "#243451"
+    },
+    {
+      "name": "wb_border",
+      "value": "#373B42"
+    },
+    {
+      "name": "wb_selected",
+      "value": "#303339"
+    },
+    {
+      "name": "wb_danger",
+      "value": "#FFA38D"
+    },
+    {
+      "name": "wb_removed",
+      "value": "#FFB5B7"
+    },
+    {
+      "name": "wb_added",
+      "value": "#90E9BB"
+    },
+    {
+      "name": "wb_remove_bg",
+      "value": "#482126"
+    },
+    {
+      "name": "wb_add_bg",
+      "value": "#14372D"
+    }
+  ]
+}

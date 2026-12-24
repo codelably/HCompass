@@ -1,0 +1,22 @@
+{
+  "name": "@codelably/harness",
+  "version": "1.0.0",
+  "description": "适用于鸿蒙应用的智能体运行时，提供会话、工具审批和任务恢复。",
+  "main": "Index.ets",
+  "author": {
+    "name": "codelably",
+    "url": "https://github.com/codelably"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/codelably/HCompass",
+  "homepage": "https://hcompass.codelably.com/harness/runtime.html",
+  "keywords": [
+    "HarmonyOS",
+    "ArkTS",
+    "harness"
+  ],
+  "dependencies": {
+    "@codelably/cordis": "1.0.0",
+    "@codelably/harness-llm": "1.0.0"
+  }
+}

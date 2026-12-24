@@ -11,5 +11,6 @@ jobs:
         with:
           node-version: 24
       - run: node tools/hcompass.cjs check
+      - run: node scripts/check-kits.cjs
       - run: node --test tests/*.test.cjs
       - run: test -z "$(git ls-files '*/oh_modules/*')"

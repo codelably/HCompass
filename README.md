@@ -1,122 +1,39 @@
-<!--p align="center">
-  <img alt="HCompass Logo" src="https://hcompass.codelably.com/storecache_/hcompass/assets/images/logo.svg" width="100">
-</p-->
-
-<div align="center">
-    <img alt="HCompass Logo" src="https://hcompass.codelably.com/storecache_/hcompass/assets/images/hcompass.svg" alt="HCompass" width="350">
-</div>
-<div align="center">
-  <a href="https://gitcode.com/codelably/HCompass"><img alt="AtomGit G-Star" src="https://gitcode.com/codelably/HCompass/star/new_badge.svg"></a>
-</div>
-
 <p align="center">
-  模块化、可复用的 HarmonyOS 快速开发框架
+  <a href="https://gitcode.com/codelably/HCompass"><img alt="GitCode Star" src="https://gitcode.com/codelably/HCompass/star/new_badge.svg"></a>
 </p>
 
 <p align="center">
-  像搭积木一样快速构建鸿蒙应用
+  <img alt="HCompass" src="assets/images/hcompass.svg" width="350">
 </p>
+
+<p align="center"><strong>用 ArkTS 和 ArkUI 构建鸿蒙应用，按需接入原生能力与智能体。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/codelably/HCompass">GitHub</a> |
-  <a href="https://atomgit.com/codelably/HCompass">AtomGit</a> |
-  <a href="https://hcompass.codelably.com">文档</a>
+  <a href="https://hcompass.codelably.com/">开发文档</a> ·
+  <a href="https://hcompass.codelably.com/harness/#宣传视频">产品演示</a> ·
+  <a href="CHANGELOG.md">版本记录</a> ·
+  <a href="https://github.com/codelably/HCompass">GitHub</a> ·
+  <a href="https://atomgit.com/codelably/HCompass">AtomGit</a>
 </p>
 
----
+## 从构建鸿蒙应用，到接入智能体。
 
-## 介绍
+| 产品 | 说明 | 第一步 |
+| --- | --- | --- |
+| [HCompass Framework](https://hcompass.codelably.com/framework/) | 模块化应用开发框架 | [创建一个最小工程](#framework) |
+| [HCompass Kits](https://hcompass.codelably.com/kits/) | 独立能力库 | [选择独立 HAR](#kits) |
+| [HCompass Harness](https://hcompass.codelably.com/harness/) | 鸿蒙原生智能体工作台 | [运行工作台](#harness) |
 
-HCompass 是一个基于 **HarmonyOS NEXT / ArkTS / ArkUI** 的快速开发框架，设计初衷是打造一个"模块化、可复用、开源"的开发生态。
+**2.2 版本重点**　新增原生智能体工作台、五个可分别接入的 HAR 和两个工作台模板。鸿蒙 PC 支持按任务授权的「电脑使用」，可以从应用中心打开应用并在目标窗口中查找内容。[查看版本说明](CHANGELOG.md)
 
-- **模块化**：以"功能包"为核心单元，每个功能包都是一个独立的业务模块，可以单独开发、测试和复用。
-- **可复用**：通过封装通用组件、工具或页面等模块，让研发人员无需深入了解细节，即可专注于上层业务的开发。
-- **开源生态**：鼓励开发者贡献开源功能包，不断积累迭代通用的核心模块，形成共享生态，减少重复劳动。
+<a id="framework"></a>
+## HCompass Framework
 
-![手机端效果图](https://hcompass.codelably.com/storecache_/hcompass/assets/images/preview/mobile.png)
+从一个入口、一个业务包开始。框架提供模块生命周期、依赖注入、页面路由、网络请求、数据存储、设计系统和 IBest-UI V2 组件。可以按业务增加功能包，也可以生成双 HAP 工程。
 
-## 架构设计
+准备 Node.js 24 和支持 HarmonyOS API 23 的 DevEco Studio 或命令行工具。在源码仓库中选择一个新目录生成项目。
 
-HCompass 采用 **四层架构** 设计，从下到上依次为：
-
-<div>
-    <img alt="HCompass Logo" src="https://hcompass.codelably.com/storecache_/hcompass/assets/images/framework-structure.svg" width="800">
-</div>
-
-每一层的边界职责如下：
-
-| 层级 | 职责 | 说明 |
-|------|------|------|
-| **Entry** | 应用入口 | 初始化框架、注册功能包、配置路由、启动应用 |
-| **Packages** | 业务功能包 | 独立的业务模块，通过 DI 注入实现解耦 |
-| **Shared** | 共享契约 | 定义功能包之间的服务接口、共享状态和类型 |
-| **Core** | 框架核心 | 与业务无关的通用能力，可直接复用到其他项目 |
-
-功能包内部采用 **MVVM** 架构，View 层仅负责渲染，所有业务逻辑封装在 ViewModel 中。
-
-## 核心特性
-
-- **依赖注入（DI）**：轻量级 DI 容器，支持单例模式、子容器和类型安全，实现模块间解耦
-- **导航系统**：统一的页面路由管理，支持路由注册、参数传递、路由守卫和拦截器
-- **网络请求**：基于 Axios 封装的 HTTP 客户端，支持拦截器链、统一错误处理和请求配置
-- **基础父类**：提供 BaseViewModel、BaseNetWorkViewModel、BaseNetWorkListViewModel 等基类，内置 loading/error/success 状态管理和分页逻辑
-- **设计系统**：内置布局百分比常量、间距组件、属性扩展和增强容器组件
-- **模块管理**：功能包注册和生命周期管理，支持模块初始化、服务注册和路由注册
-- **数据库**：基于 IBest ORM 的本地数据库封装
-- **状态管理**：使用 V2 版本 API（@ObservedV2 / AppStorageV2 / PersistenceV2）
-- **UI 组件库**：集成 IBest-UI-V2，提供丰富的开箱即用 UI 组件
-
-## 项目结构
-
-```
-HCompass/
-├── entry/                  # 应用入口模块
-│   └── src/main/ets/
-│       ├── entryability/   # EntryAbility 初始化
-│       ├── navigation/     # 导航主机
-│       └── view/           # 入口页面
-│
-├── core/                   # 框架核心层
-│   ├── base/               # 基础父类（ViewModel 基类）
-│   ├── common/             # 通用模块（常量、枚举）
-│   ├── components/         # 通用 UI 组件
-│   ├── database/           # 数据库封装（IBest ORM）
-│   ├── designsystem/       # 设计系统（颜色、间距、字体）
-│   ├── di/                 # 依赖注入容器
-│   ├── ibestui/            # IBest-UI-V2 组件库封装
-│   ├── layoutstate/        # 布局状态管理
-│   ├── module/             # 模块注册和管理
-│   ├── navigation/         # 导航系统（路由配置）
-│   ├── network/            # 网络请求（Axios 封装）
-│   └── util/               # 工具类（Logger、ContextUtil 等）
-│
-├── shared/                 # 共享契约层
-│   ├── contracts/          # 契约定义（服务接口）
-│   ├── state/              # 共享状态
-│   └── types/              # 类型定义
-│
-├── kits/                   # 可独立使用的三方库能力
-│   └── hcasthub/           # 局域网镜像接收端
-│
-├── packages/               # 业务功能包层
-│   ├── auth/               # 认证功能包
-│   ├── demo/               # 示例功能包
-│   ├── main/               # 主页功能包
-│   └── user/               # 用户功能包
-│
-└── README.md               
-```
-
-## 快速开始
-
-### 环境要求
-
-- HarmonyOS 6.1.0（API 23），兼容该 SDK 的 DevEco Studio 或 command-line-tools
-- Node.js 24 用于脚手架验证和逻辑测试
-
-### 创建 HCompass 项目
-
-```bash
+```sh
 git clone https://github.com/codelably/HCompass.git
 cd HCompass
 node tools/hcompass.cjs init ../Shop minimal com.example.shop
@@ -128,57 +45,75 @@ ohpm install --all
 hvigorw -p product=default assembleHap
 ```
 
-将 minimal 换成 multi 可生成双 HAP 工程。full 包含五个示例包，no-demo 去掉演示包与相关卡片。请在完整源码仓库执行 init 并使用新目录，生成器不复制签名或本地 SDK 配置。打开新工程后为实际包名配置签名。
+用 DevEco Studio 打开生成的工程，按实际包名配置本机签名。生成器不会复制仓库的签名材料和本机 SDK 配置。
 
-### 构建与回归
+| 模板 | 适用场景 | 默认包含的 Kit |
+| --- | --- | --- |
+| `minimal` | 从最小单入口工程开始 | 无 |
+| `multi` | 双 HAP，分别管理入口和模块宿主 | 无 |
+| `full` | 运行完整业务示例 | 无 |
+| `no-demo` | 保留应用结构，移除演示功能包 | 无 |
+| `harness` | 独立智能体工作台，API 23 | 五个智能体相关 Kit |
+| `harness-agent` | 工作台和系统智能体入口，API 24 | 五个智能体相关 Kit |
 
-在框架根目录运行以下命令。Windows PowerShell 7 也可用 `./tools/build.ps1` 完成依赖检查、安装和打包。
+入口 `entry/` 创建 `ModuleHost`，业务功能放入 `packages/`，跨包契约放入 `shared/`，通用基础能力位于 `core/`。`FeatureModule` 只要求稳定的 `moduleId`。存在启动顺序要求时再声明 `dependencies`。
 
-```bash
+[快速开始](https://hcompass.codelably.com/framework/intro/quick-start.html) · [工程模板](https://hcompass.codelably.com/framework/intro/scaffold.html) · [模块启动与诊断](core/module/README.md) · [架构图](assets/images/framework-structure.svg) · [手机端预览](assets/images/preview/mobile.png)
+
+<a id="kits"></a>
+## HCompass Kits
+
+已有 Stage 工程可以直接使用 `kits/` 里的 HAR。按需引入依赖，应用的页面和路由可以继续沿用原有实现。
+
+| 能力库 | OHPM 包名 | 用途 |
+| --- | --- | --- |
+| [HCastHub](kits/hcasthub/README.md) | `@codelably/hcasthub` | 接收局域网屏幕镜像和伴音，支持 ARM64 |
+| [Cordis](kits/cordis/README.md) | `@codelably/cordis` | 管理插件启停、依赖、事件和资源清理 |
+| [Harness LLM](kits/harness-llm/README.md) | `@codelably/harness-llm` | 用四种协议发起流式对话、图文请求和工具调用提议 |
+| [Harness](kits/harness/README.md) | `@codelably/harness` | 管理会话、工具审批、执行预算和中断恢复 |
+| [Harness UI](kits/harness-ui/README.md) | `@codelably/harness-ui` | 复用会话、输入栏、代码块和审批组件 |
+| [Harness Computer](kits/harness-computer/README.md) | `@codelably/harness-computer` | 在鸿蒙 PC 上观察主屏、切换应用、查找并核对窗口内容 |
+
+每个库的 README 都列出了接入方法、依赖和示例。只需要模型调用时，单独使用 Harness LLM 即可。
+
+<a id="harness"></a>
+## HCompass Harness
+
+在手机上整理会议记录、审阅待办，在鸿蒙 PC 上查找资料、核对文件变更、运行授权的工作站任务。无需工作台账号，首次打开会引导配置模型。应用通过系统文件选择器访问用户选择的文件，可选用鸿蒙关键资产服务保存模型密钥。
+
+从 **HCompass 源码根目录** 生成工作台。
+
+```sh
+node tools/hcompass.cjs init ../HarnessApp harness com.example.harnessapp
+cd ../HarnessApp
+ohpm install --all
+node tools/hcompass.cjs check
+```
+
+在 DevEco Studio 中运行 `entry`。需要 API 24 系统智能体入口时，在源码根目录使用 `node tools/hcompass.cjs init ../AgentApp harness-agent com.example.agentapp`。[系统入口示例](https://hcompass.codelably.com/harness/agent.html)当前用于本地笔记整理。
+
+- **鸿蒙原生工作台**用 ArkTS 和 ArkUI 实现，无需捆绑 Electron。独立模板在 API 23 下的 Release 未签名 entry HAP 实测为 **5,212,347 字节，约 5.21 MB**。[复测方法与范围](packages/harness-workbench/README.md#复测工作台包体)
+- **电脑使用**支持主屏观察、[从应用中心打开应用](https://hcompass.codelably.com/harness/workbench.html#应用中心)和[跨窗口查找](https://hcompass.codelably.com/harness/workbench.html#自动选窗)。按任务授权，用户可随时停止。应用中心暂只识别当前可见页。手机和平板保留普通图文对话。
+- **扩展与工具**可以通过 Skill、Workflow、原生 HAR 和 MCP 接入。依赖桌面程序或命令的插件需要匹配的运行环境，可将测试与构建交给已授权的工作站。[插件运行条件](https://hcompass.codelably.com/harness/plugins.html#插件运行条件)
+- **嵌入已有应用**时，可只接入[智能体运行时](kits/harness/README.md)，或注册[工作台功能包](packages/harness-workbench/README.md)。
+
+[首次使用](https://hcompass.codelably.com/harness/workbench.html) · [配置模型](https://hcompass.codelably.com/harness/llm.html) · [项目工作区](https://hcompass.codelably.com/harness/project.html) · [任务恢复](https://hcompass.codelably.com/harness/jobs.html) · [工作站](https://hcompass.codelably.com/harness/workstation.html)
+
+## 构建与贡献
+
+在源码根目录执行以下命令。原生库需要与 SDK 匹配的 Native 工具链。完整回归涉及本机 SDK 和工作站依赖，具体要求见[发布检查](RELEASE.md)。
+
+```sh
+node tools/hcompass.cjs check
+node scripts/check-kits.cjs
 node --test tests/*.test.cjs
 ohpm install --all
 hvigorw --mode module -p module=module@default -p product=default test
 hvigorw --mode module -p module=entry@default -p product=default default@PackingCheck
 ```
 
-使用兼容的 OpenHarmony 本地测试签名时，向构建脚本传入 `-SigningDir` 或设置 `HCOMPASS_SIGNING_DIR`。未配置时只打包。不要将凭据和签名输出提交到仓库。详见 [2.0 版本说明](CHANGELOG.md)。
-
-## Kits 能力库
-
-[HCastHub](kits/hcasthub/README.md) 提供局域网屏幕镜像接收、伴音和会话控制。可独立接入普通 HAP，已使用 HarmonyOS API 23 SDK 验证 ARM64 构建和接入。
-
-四种脚手架模板均不包含 Kits。只在使用该能力的模块中引入依赖，按各 Kit 的说明配置权限并核对许可。
-
-## 功能包开发
-
-`FeatureModule` 只要求稳定的 moduleId。按需实现注册与生命周期方法，只有确实需要等待其他模块完成初始化时才声明 dependencies。新宿主使用 `ModuleHost`，先绑定导航栈，再注册和等待启动，最后在入口销毁时调用 destroy。完整示例保留原有的全局便捷访问方式，多入口模板把容器和路由表隔离在各自的宿主内。
-
-参阅[模块运行时与启动诊断](core/module/README.md)。
-
-## 技术栈
-
-| 技术 | 版本    | 用途 |
-|------|-------|------|
-| HarmonyOS NEXT | -     | 开发平台 |
-| ArkTS / ArkUI | -     | 开发语言与 UI 框架 |
-| @ohos/axios | 2.2.7 | HTTP 请求 |
-| @ibestservices/ibest-ui-v2 | 1.1.1 | UI 组件库 |
-| @ibestservices/ibest-orm | 2.0.3 | 数据库 ORM |
-
-## 致谢
-
-本项目的灵感来源于 [HarmonyKit](https://gitee.com/Joker-x-dev/HarmonyKit) 开源项目，感谢其作者 **Joker.X** 在鸿蒙快速开发框架方面的探索与贡献。HCompass 在其基础上进一步发展，完善了四层架构设计、依赖注入机制和高内聚、低耦合的模块化体系。
-
-同时感谢以下开源项目的支持：
-
-- [IBest-UI-V2](https://github.com/ibestservices/ibest-ui-v2) - 鸿蒙 UI 组件库
-- [IBest-ORM](https://github.com/nicest-org/ibest-orm) - 鸿蒙数据库 ORM
-- [@ohos/axios](https://ohpm.openharmony.cn/#/cn/detail/@ohos%2Faxios) - HTTP 请求库
-
-## 参与贡献
-
-欢迎提交 Issue 和 Pull Request 参与项目建设。
+Windows PowerShell 7 可使用 [tools/build.ps1](tools/build.ps1) 检查并打包。文档站由[独立仓库](https://github.com/codelably/hcompass-docs)维护。欢迎提交 Issue 和 Pull Request，请附复现步骤、SDK 版本和设备类型。
 
 ## 许可证
 
-HCompass 框架采用 MIT 许可。可选 Kit 以各自目录中的许可证为准。[HCastHub](kits/hcasthub/LICENSE) 使用 GPL-3.0，集成和分发前请核对相关要求。
+框架及五个智能体相关 Kit 采用 [MIT](LICENSE) 许可。HCastHub 独立采用 [GPL-3.0](kits/hcasthub/LICENSE)，请阅读[第三方组件及许可说明](kits/hcasthub/licenses/NOTICE.md)。

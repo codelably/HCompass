@@ -4,7 +4,7 @@
 
 开发与接入验证使用 OpenHarmony/HarmonyOS 6.1.0（API 23）SDK，原生库架构为 `arm64-v8a`。
 
-[接收端 API 文档](./docs/hcasthub-receiver-api.md)
+[接入指南](https://hcompass.codelably.com/kits/hcasthub.html) · [更新日志](./CHANGELOG.md) · [接收端 API 文档](https://gitcode.com/codelably/HCompass/tree/master/kits/hcasthub/docs/hcasthub-receiver-api.md)
 
 ## 接入方式
 
@@ -76,7 +76,7 @@ hvigorw --mode module -p module=codelably_hcasthub@default -p product=default -p
 
 ## 接入示例
 
-[完整示例页面](./example/HCastHubExample.ets) · [接入与试用说明](./example/README.md)
+[完整示例页面](https://gitcode.com/codelably/HCompass/tree/master/kits/hcasthub/example/HCastHubExample.ets) · [接入与试用说明](https://gitcode.com/codelably/HCompass/tree/master/kits/hcasthub/example/README.md)
 
 示例含全部公开方法和监听回调，演示改名重启、会话控制、画面缩放、音量显示、错误处理及页面退出清理。下方代码展示最小启动流程。
 

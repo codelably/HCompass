@@ -1,0 +1,21 @@
+{
+  "name": "@codelably/harness-ui",
+  "version": "1.0.0",
+  "description": "基于 IBest-UI V2 的智能体会话、输入和审批组件",
+  "main": "Index.ets",
+  "author": {
+    "name": "codelably",
+    "url": "https://github.com/codelably"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/codelably/HCompass",
+  "homepage": "https://hcompass.codelably.com/harness/ui.html",
+  "keywords": [
+    "HarmonyOS",
+    "ArkUI",
+    "Harness"
+  ],
+  "dependencies": {
+    "@ibestservices/ibest-ui-v2": "1.1.1"
+  }
+}

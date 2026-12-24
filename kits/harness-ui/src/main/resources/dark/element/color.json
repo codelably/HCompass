@@ -1,0 +1,44 @@
+{
+  "color": [
+    {
+      "name": "hh_bg",
+      "value": "#18191B"
+    },
+    {
+      "name": "hh_soft",
+      "value": "#212326"
+    },
+    {
+      "name": "hh_text",
+      "value": "#F2F4F8"
+    },
+    {
+      "name": "hh_muted",
+      "value": "#ACB3C0"
+    },
+    {
+      "name": "hh_accent",
+      "value": "#92B1FF"
+    },
+    {
+      "name": "hh_action",
+      "value": "#365CCD"
+    },
+    {
+      "name": "hh_tint",
+      "value": "#243451"
+    },
+    {
+      "name": "hh_border",
+      "value": "#373B42"
+    },
+    {
+      "name": "hh_selected",
+      "value": "#303339"
+    },
+    {
+      "name": "hh_danger",
+      "value": "#FFA38D"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@codelably/cordis",
+  "version": "1.0.0",
+  "description": "面向鸿蒙应用的 ArkTS 插件内核，提供作用域、服务注入、事件与依赖生命周期管理。",
+  "main": "Index.ets",
+  "author": {
+    "name": "codelably",
+    "url": "https://github.com/codelably"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/codelably/HCompass",
+  "homepage": "https://hcompass.codelably.com/kits/cordis.html",
+  "keywords": [
+    "HarmonyOS",
+    "ArkTS",
+    "plugin",
+    "cordis"
+  ],
+  "dependencies": {}
+}

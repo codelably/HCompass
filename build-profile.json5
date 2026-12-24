@@ -143,6 +143,30 @@
     {
       "name": "codelably_hcasthub",
       "srcPath": "./kits/hcasthub"
+    },
+    {
+      "name": "codelably_cordis",
+      "srcPath": "./kits/cordis"
+    },
+    {
+      "name": "codelably_harness",
+      "srcPath": "./kits/harness"
+    },
+    {
+      "name": "codelably_harness_llm",
+      "srcPath": "./kits/harness-llm"
+    },
+    {
+      "name": "codelably_harness_computer",
+      "srcPath": "./kits/harness-computer"
+    },
+    {
+      "name": "codelably_harness_ui",
+      "srcPath": "./kits/harness-ui"
+    },
+    {
+      "name": "harness_workbench",
+      "srcPath": "./packages/harness-workbench"
     }
   ]
 }

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "expires": 1830297600000,
+  "bundles": [
+    "codelably.notes",
+    "codelably.actions"
+  ],
+  "revoked": []
+}

@@ -1,0 +1,16 @@
+export { captureComponent, prepareScreenshot } from './src/main/ets/Capture';
+export type { ComponentFrame, CropRect } from './src/main/ets/Capture';
+export { supportsComputer, locateScreen, ComputerSession } from './src/main/ets/Computer';
+export type { ScreenPoint, Control, Observation, Surface, Disclosure, ActionProposal, ActionResult } from './src/main/ets/Computer';
+export { captureWindow, computerAvailable } from './src/main/ets/Window';
+export { captureOwnedWindow } from './src/main/ets/OwnedWindow';
+export { PcInputSession } from './src/main/ets/PcInput';
+export type { PcControl, PcTarget, PcAction, PcAuthorization } from './src/main/ets/PcInput';
+export { PcTask } from './src/main/ets/PcTask';
+export type { PcObservation, PcTaskTarget, PcTaskReview, PcTaskResult, PcTaskStatus } from './src/main/ets/PcTask';
+export { captureDesktop, DesktopGuide } from './src/main/ets/DesktopGuide';
+export type { DesktopFrame } from './src/main/ets/DesktopGuide';
+export { ScreenTask, screenHost } from './src/main/ets/ScreenTask';
+export type { ClickPreview, ConfirmClick } from './src/main/ets/VisualClick';
+export type { WindowPlan, WindowStep } from './src/main/ets/WindowFlow';
+export type { ScreenHost, ScreenReport } from './src/main/ets/ScreenTask';

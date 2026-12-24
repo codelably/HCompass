@@ -1,0 +1,23 @@
+{
+  "name": "@codelably/harness-computer",
+  "version": "0.1.0",
+  "description": "鸿蒙 PC 电脑使用能力库，提供授权取屏、应用启动、跨窗口查找与受控输入。",
+  "main": "Index.ets",
+  "author": {
+    "name": "codelably",
+    "url": "https://github.com/codelably"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/codelably/HCompass",
+  "homepage": "https://hcompass.codelably.com/kits/harness-computer.html",
+  "keywords": [
+    "HarmonyOS",
+    "ArkTS",
+    "harness-computer",
+    "Computer Use"
+  ],
+  "dependencies": {
+    "libhcwindow.so": "file:./src/main/cpp/types/libhcwindow",
+    "@codelably/harness-llm": "1.0.0"
+  }
+}

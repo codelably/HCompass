@@ -33,11 +33,17 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      - name: Stage the public landing page and images
+        run: |
+          mkdir _site
+          mkdir -p _site/assets/images/preview
+          cp .github/pages.html _site/index.html
+          cp assets/images/{logo,hcompass,framework-structure}.svg _site/assets/images/
+          cp assets/images/preview/mobile.png _site/assets/images/preview/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
-          path: '.'
+          path: _site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

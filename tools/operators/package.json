@@ -1,0 +1,19 @@
+{
+  "name": "hcompass-operators",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@matbee/libreoffice-converter": "2.7.2",
+    "fflate": "0.8.4",
+    "playwright-core": "1.66.1",
+    "quickjs-emscripten": "0.32.0",
+    "ssh2": "2.0.0"
+  },
+  "scripts": {
+    "test": "node --test operators.test.cjs",
+    "demo": "node demo.cjs"
+  }
+}

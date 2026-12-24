@@ -1,0 +1,17 @@
+{
+  "name": "@codelably/harness-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Node.js client for HCompass Harness",
+  "main": "./index.cjs",
+  "types": "./index.d.ts",
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "index.cjs",
+    "transport.cjs",
+    "index.d.ts",
+    "sample.cjs"
+  ]
+}

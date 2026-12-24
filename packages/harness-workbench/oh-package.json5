@@ -1,0 +1,26 @@
+{
+  "name": "@package/harness-workbench",
+  "version": "1.0.0",
+  "description": "HCompass Harness 鸿蒙工作台",
+  "main": "Index.ets",
+  "author": {
+    "name": "codelably",
+    "url": "https://github.com/codelably"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/codelably/HCompass",
+  "keywords": [
+    "HarmonyOS",
+    "ArkUI",
+    "Harness"
+  ],
+  "dependencies": {
+    "@ibestservices/ibest-ui-v2": "1.1.1",
+    "@codelably/cordis": "file:../../kits/cordis",
+    "@codelably/harness-llm": "file:../../kits/harness-llm",
+    "@codelably/harness": "file:../../kits/harness",
+    "@codelably/harness-computer": "file:../../kits/harness-computer",
+    "@codelably/harness-ui": "file:../../kits/harness-ui",
+    "@core/module": "file:../../core/module"
+  }
+}

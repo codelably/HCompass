@@ -1,0 +1,17 @@
+{
+  "revision": 1,
+  "sha256": "56692d2cf0d4a1498ec7db0dd54b5a1c853e362c8d75cd25b4caf3b169811d5f",
+  "bundles": [
+    {
+      "id": "codelably.notes",
+      "version": "1.0.0",
+      "sha256": "8ad3957d5e0608c27cf0954d5e9b9ee541e5b9007a9c7e277fc28d5699d381ea"
+    },
+    {
+      "id": "codelably.actions",
+      "version": "1.0.0",
+      "sha256": "edb2fb9d9fa49804b944cb4ffc78810d2bb8e29c3ec728fa7fe5c606ec122b56"
+    }
+  ],
+  "revoked": []
+}

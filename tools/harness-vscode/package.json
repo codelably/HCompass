@@ -1,0 +1,65 @@
+{
+  "name": "hcompass-harness",
+  "displayName": "HCompass Harness",
+  "publisher": "codelably",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Connect to a local HCompass Harness host via ACP",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "main": "./extension.cjs",
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "dependencies": {
+    "@codelably/harness-client": "file:../harness-client"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "hcompass.connect",
+        "category": "HCompass Harness",
+        "title": "连接本机宿主"
+      },
+      {
+        "command": "hcompass.create",
+        "category": "HCompass Harness",
+        "title": "新建会话"
+      },
+      {
+        "command": "hcompass.load",
+        "category": "HCompass Harness",
+        "title": "加载会话"
+      },
+      {
+        "command": "hcompass.prompt",
+        "category": "HCompass Harness",
+        "title": "发送任务"
+      },
+      {
+        "command": "hcompass.cancel",
+        "category": "HCompass Harness",
+        "title": "取消当前任务"
+      },
+      {
+        "command": "hcompass.reconnect",
+        "category": "HCompass Harness",
+        "title": "重连并补读"
+      },
+      {
+        "command": "hcompass.disconnect",
+        "category": "HCompass Harness",
+        "title": "断开连接"
+      }
+    ]
+  }
+}
