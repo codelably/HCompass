@@ -596,7 +596,7 @@ function displayFixture(){
     setTimeout:fn=>setTimeout(fn,0),setInterval:fn=>{tick=fn;return 42},
     clearInterval:id=>{assert.equal(id,42);tick=undefined}
   });
-  return {signal,calls,session:new DisplaySession(signal),change:value=>{sample=value},tick:()=>tick?.()};
+  return {signal,calls,DisplaySession,session:new DisplaySession(signal),change:value=>{sample=value},tick:()=>tick?.()};
 }
 test('两帧复用同一个系统主屏授权，拒绝并发取帧，关闭后不能重启',async()=>{
   const f=displayFixture();
@@ -999,7 +999,9 @@ test('电脑使用只有一个发送路径，主屏不依赖模式选择，移�
   const src=require('node:fs').readFileSync('packages/harness-workbench/src/main/ets/HarnessWorkbench.ets','utf8');
   assert.doesNotMatch(src,/pcMode|largePreview|主屏任务|单帧预览|仅本窗口|\.observeWindow\(|captureOwnedWindow|captureDesktop/);
   assert.match(src,/this\.desktop && this\.desk\.ready[^\n]+\{\s*IBestSwitch/);
-  assert.match(src,/主屏 · 按任务授权/);
+  assert.match(src,/正在申请主屏共享/);
+  assert.match(src,/主屏共享中/);
+  assert.doesNotMatch(src,/授权本会话|按任务授权|授权本次任务|停止共享/);
   const send=src.slice(src.indexOf('private submitDraft()'),src.indexOf("@Monitor('pcTarget')"));
   assert.match(send,/if \(!this\.desk\.computer\) \{ this\.desk\.send\(\); return; \}/);
   assert.match(send,/this\.desk\.runScreen\(/);
@@ -1600,5 +1602,103 @@ test('应用中心两次辨认同一目标，面板变化、重复窗口和错�
     else await assert.rejects(run(),mode==='duplicate'?/unique/:mode==='cancel'?/Cancelled/:mode==='stale'?/Center changed/:/Center window/);
     assert.equal(events.filter(e=>e==='icon').length,['stale','duplicate','cancel'].includes(mode)?0:1,mode);
     assert.equal(events.filter(e=>e==='release').length,count);
+  }
+});
+
+test('会话授权只在首次看屏时启动，共享在任务间只检查状态，后续任务重新取图',async()=>{
+  const f=displayFixture(),model={imageInput:true};
+  let ends=0,closed=0;
+  const {DesktopSharing,ScreenTask,screenHost}=load(kit,['src/main/ets/ScreenTask'],'DesktopSharing,ScreenTask,screenHost',{
+    RequestSignal,DisplaySession:f.DisplaySession,
+    DesktopDriver:class {
+      constructor(context,ui,display){this.display=display;assert.equal(display.recover,undefined);display.recover=()=>{throw Error('unexpected fallback')}}
+      close(){closed++}
+    },
+    runDesktop:async(client,goal,signal,driver)=>({text:goal==='skip'?'no screen':await driver.display.next(),frames:1,tokens:0})
+  });
+  const sharing=new DesktopSharing(()=>ends++);
+  const run=async goal=>{
+    const signal=new RequestSignal();
+    const task=new ScreenTask(model,goal,screenHost({},signal,{},'model'),signal,{sharing});
+    const result=await task.run(()=>true,()=>{});
+    signal.cancel(); // Workspace disposes the completed task, not the live share.
+    return result.text;
+  };
+  assert.equal(await run('skip'),'no screen');assert.deepEqual(f.calls,[]);assert.equal(sharing.active,false);
+  assert.equal(await run('one'),'frame1');assert.equal(sharing.active,true);
+  f.tick();f.tick();assert.deepEqual(f.calls,[['start',true],['read','12']]);
+  assert.equal(await run('two'),'frame2');assert.equal(closed,3);
+  assert.deepEqual(f.calls,[['start',true],['read','12'],['read','12']]);
+  sharing.close();sharing.close();
+  assert.equal(sharing.active,false);assert.equal(ends,1);
+  await assert.rejects(run('three'),/revoked/);
+  assert.deepEqual(f.calls.at(-1),['stop',7]);assert.equal(f.calls.length,4);
+});
+
+test('持续共享不能并行使用、不能更换模型，空闲期间撤权和换源都会关闭',async()=>{
+  for(const stop of ['system','replacement','model','running']){
+    const f=displayFixture(),model={},signal=new RequestSignal();
+    const {DesktopSharing}=load(kit,['src/main/ets/ScreenTask'],'DesktopSharing',{RequestSignal,DisplaySession:f.DisplaySession});
+    let ends=0;
+    const grant=new DesktopSharing(()=>ends++);
+    const pending=grant.use(model,signal,async display=>({text:await display.next()}));
+    await assert.rejects(grant.use(model,new RequestSignal(),async()=>{}),/busy/);
+    if(stop==='running'){grant.close();await assert.rejects(pending);assert.ok(signal.isCancelled())}
+    else {
+      await pending;
+      if(stop==='model')await assert.rejects(grant.use({},new RequestSignal(),async()=>{}),/Model changed/);
+      else {f.change(stop==='system'?{code:1}:{code:0,surface:'99'});f.tick()}
+    }
+    assert.equal(ends,1);assert.equal(grant.active,false);
+    assert.equal(f.calls.filter(([key])=>key==='stop').length,1);
+  }
+});
+
+test('打开开关先等系统确认主屏和窗口权限，只建连接，后续任务不重开或重弹',async()=>{
+  const f=displayFixture(),model={};
+  let windows=0,stops=0;
+  const {DesktopSharing}=load(kit,['src/main/ets/ScreenTask'],'DesktopSharing',{
+    RequestSignal,DisplaySession:f.DisplaySession,
+    authorizeWindows:async(ctx,check)=>{check();windows++}
+  });
+  const live=new DesktopSharing(()=>stops++);
+  f.change({code:0});
+  const permission=live.authorize({});
+  assert.equal(live.active,false);
+  assert.deepEqual(f.calls,[['start',true]]);
+  await assert.rejects(live.authorize({}),/busy/);
+  assert.equal(windows,0);
+  f.change({code:0,surface:'12'});await permission;
+  await live.authorize({});f.tick();
+  assert.equal(live.active,true);assert.equal(windows,1);
+  assert.deepEqual(f.calls,[['start',true]]);
+  const signal=new RequestSignal();
+  await live.use(model,signal,async session=>{
+    assert.equal(session.windowsAuthorized,true);
+    assert.equal(await session.next(),'frame1');
+    signal.cancel();
+    throw Error('task stopped');
+  }).then(()=>assert.fail('should throw'),e=>assert.match(e.message,/task stopped/));
+  assert.equal(live.active,true);
+  await live.use(model,new RequestSignal(),async session=>assert.equal(await session.next(),'frame2'));
+  assert.deepEqual(f.calls,[['start',true],['read','12'],['read','12']]);
+  live.close();assert.equal(stops,1);assert.deepEqual(f.calls.at(-1),['stop',7]);
+});
+
+test('开关授权中止、主屏拒绝或窗口截图拒绝时释放采集源，不产生任何图片',async()=>{
+  for(const state of ['cancel','display','window']){
+    const f=displayFixture();let ends=0,permissions=0;
+    const {DesktopSharing}=load(kit,['src/main/ets/ScreenTask'],'DesktopSharing',{
+      RequestSignal,DisplaySession:f.DisplaySession,
+      authorizeWindows:async()=>{permissions++;throw Error('Permission')}
+    });
+    const live=new DesktopSharing(()=>ends++);
+    if(state==='cancel')f.change({code:0});
+    if(state==='display')f.change({code:101});
+    const opening=live.authorize({});
+    if(state==='cancel')live.close();
+    await assert.rejects(opening);
+    assert.equal(live.active,false);assert.equal(ends,1);assert.equal(permissions,state==='window'?1:0);
+    assert.deepEqual(f.calls,[['start',true],['stop',7]]);
   }
 });

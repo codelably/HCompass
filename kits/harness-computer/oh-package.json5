@@ -1,7 +1,7 @@
 {
   "name": "@codelably/harness-computer",
-  "version": "0.1.0",
-  "description": "鸿蒙 PC 电脑使用能力库，提供授权取屏、应用启动、跨窗口查找与受控输入。",
+  "version": "1.0.0",
+  "description": "鸿蒙 PC 电脑使用能力库，支持模型规划、日历管理、主屏观察、跨窗口导航和受控表单输入。",
   "main": "Index.ets",
   "author": {
     "name": "codelably",

@@ -1,6 +1,7 @@
 import { common, abilityAccessCtrl } from '@kit.AbilityKit';
 import { display, UIContext, window } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
+import { pasteboard } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { LLM, RequestSignal } from '@codelably/harness-llm';
 import { WindowBinding } from './OwnedWindow';
@@ -29,6 +30,7 @@ export interface Location {
   density: number;
   stack: string;
   untitled?: boolean;
+  exposed?: window.Rect[];
 }
 
 export interface Strip {
@@ -99,14 +101,17 @@ function layoutKey(items: window.WindowLayoutInfo[]): string {
 // Compare a fresh, local-only window snapshot with the visible strip on the actual shared
 // display. Never use an occluded window snapshot as model input.
 function matchesPixels(screen: Uint8Array, reference: Uint8Array, width: number, height: number,
-  scale: number, offsetX: number, offsetY: number, stride: number, twins: boolean = false): boolean {
+  scale: number, offsetX: number, offsetY: number, stride: number, twins: boolean = false, visible?: Uint8Array): boolean {
   if (screen.length !== width * height * 4 || scale < 1 || scale > 2 ||
     !Number.isInteger(scale) || offsetX < 0 || offsetY < 0 || stride < width * scale) return false;
   let detail = 0;
   let corroborated = 0;
   let different = 0;
+  let compared = 0;
   for (let y = 3; y < height - 3; y++) {
     for (let x = 3; x < width - 3; x++) {
+      if (visible && (!visible[y * width + x] || !visible[y * width + x - 1])) continue;
+      compared++;
       const i = (y * width + x) * 4;
       const j = ((y * scale + offsetY) * stride + x * scale + offsetX) * 4;
       if (j + 3 >= reference.length) return false;
@@ -133,13 +138,33 @@ function matchesPixels(screen: Uint8Array, reference: Uint8Array, width: number,
   // Similar layouts can share most of their background. In the presence of
   // same-size siblings, require stronger edge evidence, never pick the closest.
   const required = twins ? 90 : 75;
-  return detail >= 32 && corroborated * 100 >= detail * required && different * 100 < width * height * 3;
+  return detail >= 32 && corroborated * 100 >= detail * required && different * 100 < compared * 3;
 }
 
 export function samePixels(a: Strip, b: Strip): boolean {
   if (a.width !== b.width || a.height !== b.height || !a.pixels.length || a.pixels.length !== b.pixels.length) return false;
   for (let i = 0; i < a.pixels.length; i++) {
     if (Math.abs(a.pixels[i] - b.pixels[i]) > 32) return false;
+  }
+  return true;
+}
+
+// A video or clock elsewhere in the window must not block a visible control.
+// The complete layout and the window's identity have already been rechecked.
+function samePoint(a: Strip, b: Strip, point: number[]): boolean {
+  if (a.width !== b.width || a.height !== b.height || a.pixels.length !== a.width * a.height * 4 ||
+    a.pixels.length !== b.pixels.length || !a.pixels.length) return false;
+  const loc = a.location;
+  const r = onScreen(loc.rect, loc.width, loc.height);
+  const x = Math.floor((point[0] - r.left) * a.width / r.width);
+  const y = Math.floor((point[1] - r.top) * a.height / r.height);
+  if (x < 0 || y < 0 || x >= a.width || y >= a.height) return false;
+  const radius = Math.max(1, Math.round(48 * a.width / r.width));
+  for (let row = Math.max(y - radius, 0); row <= Math.min(y + radius, a.height - 1); row++) {
+    const limit = (row * a.width + Math.min(x + radius + 1, a.width)) * 4;
+    for (let i = (row * a.width + Math.max(0, x - radius)) * 4; i < limit; ++i) {
+      if (Math.abs(a.pixels[i] - b.pixels[i]) > 32) return false;
+    }
   }
   return true;
 }
@@ -171,6 +196,160 @@ function candidates(items: window.WindowLayoutInfo[], width: number, height: num
   return out;
 }
 
+// In model mode, exclude our known host rectangle before resolving a size.
+// A same-sized pair of external windows is still ambiguous without a display frame.
+function sameRect(a: window.Rect, b: window.Rect): boolean {
+  return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+}
+
+function desktopRect(layout: window.WindowLayoutInfo[], host: window.Rect, width: number, height: number,
+  dw: number, dh: number): window.Rect {
+  const visible = layout.filter((item: window.WindowLayoutInfo) => !sameRect(item.windowRect, host));
+  if (layout.length > 256 || visible.length !== layout.length - 1 || width <= 0 || height <= 0) throw new Error('Ambiguous');
+  const targets = visible.filter((item: window.WindowLayoutInfo) =>
+    item.windowRect.width === width && item.windowRect.height === height);
+  if (targets.length !== 1) throw new Error('Ambiguous');
+  const r = targets[0].windowRect;
+  if (r.left >= dw || r.top >= dh || r.left + width <= 0 || r.top + height <= 0) throw new Error('Off screen');
+  return r;
+}
+
+function onScreen(r: window.Rect, dw: number, dh: number): window.Rect {
+  const left = Math.max(r.left, 0);
+  const top = Math.max(r.top, 0);
+  return { left, top, width: Math.min(r.left + r.width, dw) - left, height: Math.min(r.top + r.height, dh) - top };
+}
+
+// Subtract every higher window. Disjoint pieces preserve even a thin title bar
+// without copying any pixels from behind the covering window.
+function exposedParts(layout: window.WindowLayoutInfo[], target: window.Rect, screen: window.Rect): window.Rect[] {
+  let parts: window.Rect[] = [screen];
+  for (const item of layout) {
+    const w = item.windowRect;
+    if (sameRect(w, target)) {
+      if (!parts.length) throw new Error('Covered');
+      return parts;
+    }
+    if (w.width <= 0 || w.height <= 0) throw new Error('Covered');
+    const next: window.Rect[] = [];
+    for (const r of parts) {
+      const bottom = r.top + r.height;
+      const right = r.left + r.width;
+      const x = Math.max(w.left, r.left);
+      const y = Math.max(w.top, r.top);
+      const endX = Math.min(right, w.left + w.width);
+      const endY = Math.min(bottom, w.top + w.height);
+      if (x >= endX || y >= endY) { next.push(r); continue; }
+      if (y > r.top) next.push({ left: r.left, top: r.top, width: r.width, height: y - r.top });
+      if (bottom > endY) next.push({ left: r.left, top: endY, width: r.width, height: bottom - endY });
+      if (x > r.left) next.push({ left: r.left, top: y, width: x - r.left, height: endY - y });
+      if (right > endX) next.push({ left: endX, top: y, width: right - endX, height: endY - y });
+      if (next.length > 256) throw new Error('Covered');
+    }
+    parts = next;
+  }
+  throw new Error('Changed');
+}
+
+export interface VisibleArea {
+  side: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export async function visibleDesktop(host: number, check: () => void,
+  layoutHint?: (areas: VisibleArea[]) => void, hostRect?: window.Rect): Promise<string> {
+  check();
+  const d = display.getDefaultDisplaySync();
+  const width = d.width;
+  const height = d.height;
+  if (host <= 0 || d.rotation !== 0 || width * height > 8388608 || width < 480 || height < 400) {
+    throw new Error('No fresh frame');
+  }
+  const layout = await window.getAllWindowLayoutInfo(d.id);
+  const stack = layoutKey(layout);
+  const windows = (await window.getAllMainWindowInfo()).filter((w: window.MainWindowInfo) =>
+    w.showing && w.displayId === d.id && w.windowId > 0 && w.windowId !== host);
+  if (windows.length > 12) throw new Error('Too many windows');
+  const canvas = new Uint8Array(width * height * 4);
+  const used: string[] = [];
+  const areas: VisibleArea[] = [];
+  for (const w of windows) {
+    check();
+    let snapshot: image.PixelMap | undefined;
+    try {
+      snapshot = (await window.getMainWindowSnapshot([w.windowId], { useCache: false }))[0];
+      if (!snapshot) continue;
+      const info = snapshot.getImageInfoSync();
+      const size = info.size;
+      if (size.width * size.height > 8388608) continue;
+      const rects = hostRect ? [desktopRect(layout, hostRect, size.width, size.height, width, height)] :
+        candidates(layout, size.width, size.height, width, height);
+      if (rects.length !== 1) continue;
+      const outer = rects[0];
+      const parts = hostRect ? exposedParts(layout, outer, onScreen(outer, width, height)) : [outer];
+      const key = JSON.stringify(outer);
+      if (used.includes(key)) throw new Error('Unstable layout');
+      if (info.pixelFormat !== image.PixelMapFormat.RGBA_8888 && info.pixelFormat !== image.PixelMapFormat.BGRA_8888) continue;
+      const pixels = new Uint8Array(size.width * size.height * 4);
+      await snapshot.readPixelsToBuffer(pixels.buffer);
+      check();
+      if (info.pixelFormat === image.PixelMapFormat.BGRA_8888) {
+        for (let i = 0; i < pixels.length; i += 4) {
+          const b = pixels[i]; pixels[i] = pixels[i + 2]; pixels[i + 2] = b;
+        }
+      }
+      used.push(key);
+      for (const rect of parts) {
+        for (let y = 0; y < rect.height; y++) {
+          const i = ((y + rect.top - outer.top) * size.width + rect.left - outer.left) * 4;
+          canvas.set(pixels.subarray(i, i + rect.width * 4), ((rect.top + y) * width + rect.left) * 4);
+        }
+        const side = rect.left + rect.width <= width / 2 ? '左侧' : rect.left >= width / 2 ? '右侧' :
+          rect.top + rect.height <= height / 2 ? '上方' : rect.top >= height / 2 ? '下方' : '跨区';
+        areas.push({ side, left: Math.floor(rect.left * 1000 / width), top: Math.floor(rect.top * 1000 / height),
+          right: Math.ceil((rect.left + rect.width) * 1000 / width), bottom: Math.ceil((rect.top + rect.height) * 1000 / height) });
+      }
+    } catch (error) {
+      check();
+      if ((error as Error).message === 'Unstable layout') throw new Error('Unstable layout');
+    } finally { if (snapshot) await snapshot.release(); }
+  }
+  check();
+  if (!used.length) throw new Error('No visible windows');
+  const after = (await window.getAllMainWindowInfo()).filter((w: window.MainWindowInfo) =>
+    w.showing && w.displayId === d.id && w.windowId > 0 && w.windowId !== host);
+  if (JSON.stringify(after) !== JSON.stringify(windows) || layoutKey(await window.getAllWindowLayoutInfo(d.id)) !== stack) {
+    throw new Error('Changed');
+  }
+  check();
+  layoutHint?.(areas);
+  const make = (): Promise<image.PixelMap> => image.createPixelMap(canvas.buffer, { size: { width, height },
+    srcPixelFormat: image.PixelMapFormat.RGBA_8888, pixelFormat: image.PixelMapFormat.RGBA_8888 });
+  // Keep small text legible for both the first judgment and subsequent same-frame crops.
+  // encodeFrame releases its map even when the size limit is exceeded.
+  try {
+    const frame = await encodeFrame(await make());
+    check();
+    return frame.data;
+  } catch (err) {
+    check();
+    if ((err as Error).message !== 'Frame exceeds 1 MiB' || width * height <= 2097152 ||
+      width % 2 !== 0 || height % 2 !== 0) throw new Error((err as Error).message);
+  }
+  const map = await make();
+  try {
+    await map.scale(0.5, 0.5);
+    check();
+  } catch (error) {
+    await map.release();
+    throw new Error('No fresh frame');
+  }
+  return (await encodeFrame(map)).data;
+}
+
 interface Overview {
   layout: string;
   data: string;
@@ -189,13 +368,14 @@ export interface DesktopView {
 
 // Use only a shared display frame for model input. Window snapshots stay local.
 // The model sees numbered rectangles, never window ids or system metadata.
-export async function discoverWindows(session: DisplaySession, host: number, check: () => void): Promise<DesktopView> {
+export async function discoverWindows(session: DisplaySession, host: number, check: () => void,
+  displayed?: string): Promise<DesktopView> {
   check();
   if (host <= 0) throw new Error('Focus');
   const d = display.getDefaultDisplaySync();
   const layout = layoutKey(await window.getAllWindowLayoutInfo(d.id));
   check();
-  const data = await session.next();
+  const data = displayed ?? await session.next();
   check();
   const overview: Overview = { layout, data, displayId: d.id };
   const visible = (await window.getAllMainWindowInfo()).filter((item: window.MainWindowInfo) =>
@@ -252,7 +432,12 @@ export async function captureStrip(session: DisplaySession, browser: boolean, ch
     const info = snapshot.getImageInfoSync();
     const list = await window.getAllWindowLayoutInfo(d.id);
     const band = label ? info.size.height : browser ? 76 : 132;
+    const desktop = !!label && selected && !!session.hostRect && !receipt;
+    const sameSize = list.filter((item: window.WindowLayoutInfo) =>
+      item.windowRect.width === info.size.width && item.windowRect.height === info.size.height);
     const rects = receipt ? [frontRect(list, info.size.width, info.size.height, d.width, d.height)] :
+      desktop && session.hostRect && (session.partial || sameSize.length === 1) ?
+        [desktopRect(list, session.hostRect, info.size.width, info.size.height, d.width, d.height)] :
       label ? candidates(list, info.size.width, info.size.height, d.width, d.height) :
       [uniqueRect(list, info.size.width, info.size.height, d.width, d.height, band)];
     const stack = layoutKey(list);
@@ -272,10 +457,12 @@ export async function captureStrip(session: DisplaySession, browser: boolean, ch
       let found: Strip | undefined = undefined;
       for (const r of rects) {
         check();
-        const left = Math.ceil(r.left / scale);
-        const top = Math.ceil(r.top / scale);
-        const width = Math.floor((r.left + r.width) / scale) - left;
-        const height = Math.floor((r.top + band) / scale) - top;
+        const exposed = desktop ? onScreen(r, d.width, d.height) : r;
+        const parts = desktop ? exposedParts(list, r, exposed) : [r];
+        const left = Math.ceil(exposed.left / scale);
+        const top = Math.ceil(exposed.top / scale);
+        const width = Math.floor((exposed.left + exposed.width) / scale) - left;
+        const height = Math.floor((exposed.top + Math.min(exposed.height, band)) / scale) - top;
         const map = await src.createPixelMap({ desiredPixelFormat: image.PixelMapFormat.RGBA_8888,
           desiredRegion: { x: left, y: top, size: { width, height } } });
         let encoding = false;
@@ -285,13 +472,31 @@ export async function captureStrip(session: DisplaySession, browser: boolean, ch
           const view = new ArrayBuffer(width * height * 4);
           await map.readPixelsToBuffer(view);
           const pixels = new Uint8Array(view);
+          let mask: Uint8Array | undefined = undefined;
+          if (parts.length > 1 || !sameRect(parts[0], exposed)) {
+            mask = new Uint8Array(width * height);
+            for (const part of parts) {
+              const x = Math.ceil(part.left / scale) - left;
+              const right = Math.floor((part.left + part.width) / scale) - left;
+              for (let y = Math.ceil(part.top / scale) - top; y < Math.floor((part.top + part.height) / scale) - top; y++) {
+                mask.fill(1, y * width + x, y * width + right);
+              }
+            }
+            for (let i = 0; i < mask.length; ++i) {
+              if (!mask[i]) {
+                const at = i * 4;
+                pixels[at] = pixels[at + 1] = pixels[at + 2] = pixels[at + 3] = 0;
+              }
+            }
+          }
           if (!matchesPixels(pixels, new Uint8Array(ref), width, height, scale,
-            left * scale - r.left, top * scale - r.top, r.width, receipt || rects.length > 1)) continue;
+            left * scale - r.left, top * scale - r.top, r.width, receipt || rects.length > 1, mask)) continue;
           if (found) throw new Error('Ambiguous');
           check();
           encoding = true;
           const crop = await encodeFrame(map);
           const location: Location = { id, display: d.id, rect: r, width: d.width, height: d.height, density: d.densityPixels, stack, untitled };
+          if (desktop) location.exposed = parts;
           found = { data: crop.data, location, pixels, width, height };
         } finally { if (!encoding) await map.release(); }
       }
@@ -393,17 +598,56 @@ export async function preview(strip: Strip, answer: Reading, action: string, loc
   } finally { await src.release(); }
 }
 
-function sendWindow(lease: number, original: Strip, label: string, kind: number, point: number[]): number {
+function sendWindow(lease: number, original: Strip, label: string, kind: number, point: number[], text?: string | number): number {
   const r = original.location.rect;
   const stack: number[] = [];
   for (const row of JSON.parse(original.location.stack) as number[][]) {
     for (const value of row) stack.push(value);
   }
+  if (kind === 10) {
+    return nativeInput.actVisible(lease, original.location.id, kind, r.left, r.top,
+      r.width, r.height, point[0], point[1], label, stack, original.location.untitled === true, point.slice(2));
+  }
+  if (text !== undefined) {
+    return nativeInput.actVisible(lease, original.location.id, kind, r.left, r.top,
+      r.width, r.height, point[0], point[1], label, stack, original.location.untitled === true, text);
+  }
   return nativeInput.actVisible(lease, original.location.id, kind, r.left, r.top,
     r.width, r.height, point[0], point[1], label, stack, original.location.untitled === true);
 }
 
-/** A single task grant. Only a preselected pair may share it. No key injection. */
+// Neither read nor replace existing clipboard contents. Only a single reviewed local paste is allowed.
+// The native layer rechecks this revision after the focus click and before sending the paste key.
+async function pasteField(text: string, run: (revision: number) => Promise<number>): Promise<number> {
+  const board = pasteboard.getSystemPasteboard();
+  const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+  const property = data.getProperty();
+  property.shareOption = pasteboard.ShareOption.LOCALDEVICE;
+  data.setProperty(property);
+  const before = board.getChangeCount();
+  if (board.hasDataSync()) {
+    // A Pinyin IME may convert English words. When paste is unavailable,
+    // plain Latin fields can still use the previously supported keystrokes.
+    if (/^[a-z0-9 .-]+$/.test(text)) return run(0);
+    throw new Error('Clipboard busy');
+  }
+  if (board.getChangeCount() !== before) throw new Error('Clipboard changed');
+  board.setDataSync(data);
+  const revision = board.getChangeCount();
+  if (!revision || revision !== before + 1) throw new Error('Clipboard changed');
+  let status: number;
+  try {
+    if (!board.hasDataSync() || board.getChangeCount() !== revision) throw new Error('Clipboard changed');
+    status = await run(revision);
+    // Allow the target app to consume the paste request before removing our short-lived data.
+    if (status === 0) await pause(950);
+  } finally {
+    if (board.getChangeCount() === revision) board.clearDataSync();
+  }
+  return status;
+}
+
+/** A single task grant. Only a preselected pair may share it. */
 export class NavigationInput {
   private lease: number = 0;
   private authorized: boolean = false;
@@ -417,8 +661,10 @@ export class NavigationInput {
   private centerOpened: boolean = false;
   private appChosen: boolean = false;
   private readonly second?: number;
+  private readonly desktop: boolean;
 
-  constructor(ui: UIContext, signal: RequestSignal, host: number, target: number, second?: number) {
+  constructor(ui: UIContext, signal: RequestSignal, host: number, target: number, second?: number, desktop: boolean = false) {
+    this.desktop = desktop;
     this.ui = ui;
     this.signal = signal;
     this.host = host;
@@ -428,13 +674,15 @@ export class NavigationInput {
 
   private async acquire(check: () => void): Promise<void> {
     check();
-    const binding = new WindowBinding(this.ui, () => this.signal.cancel());
+    const binding = new WindowBinding(this.ui, () => this.signal.cancel(), this.desktop);
     try {
       if (binding.id !== this.host || !binding.valid()) throw new Error('Focus');
       binding.permissionPrompt(true);
       // Only launcher jobs start without a window ID. A zero second slot
       // reserves a single verified target for an explicit follow-up query.
-      this.lease = this.target === 0 ? nativeInput.requestCenter(binding.id, this.second === 0 ? 1 : 0) :
+      this.lease = this.desktop ? (this.target === 0 ? nativeInput.requestDesktopCenter(binding.id, 1) :
+        nativeInput.requestDesktop(binding.id, this.target, this.second ?? 0)) :
+        this.target === 0 ? nativeInput.requestCenter(binding.id, this.second === 0 ? 1 : 0) :
         this.second === undefined ? nativeInput.requestNavigation(binding.id, this.target) :
         nativeInput.requestSelection(binding.id, this.target, this.second);
       if (this.lease <= 0) throw new Error('Input permission');
@@ -490,21 +738,77 @@ export class NavigationInput {
   }
 
   async send(session: DisplaySession, label: string, frame: Strip, kind: number,
-    point: number[], check: () => void, submitted: () => void): Promise<void> {
+    point: number[], check: () => void, submitted: () => void, text?: string, reviewed: boolean = false): Promise<void> {
     this.check();
+    if (kind === 10 && (!this.desktop || point.length !== 4 || text !== undefined)) throw new Error('Invalid drag');
+    if ((kind === 9 && (!this.desktop || frame.location.untitled || text !== undefined)) || kind === 8 ||
+      (text !== undefined && (!this.desktop || kind !== 3 || frame.location.untitled ||
+        !/^[a-zA-Z0-9\u3400-\u9fff ，。、：！？（）._-]{1,40}$/.test(text) || text !== text.trim()))) {
+      throw new Error('Invalid field');
+    }
     const target = frame.location.id;
     if (target <= 0 || target === this.host || (target !== this.target && target !== this.second)) throw new Error('Changed');
     if (!this.lease) await this.acquire(check);
     this.check();
-    const fresh = await captureStrip(session, false, check, label, frame.location.untitled ? this.host : 0, target,
-      this.second !== undefined);
-    check();
-    this.check();
-    if (JSON.stringify(frame.location) !== JSON.stringify(fresh.location) || !samePixels(frame, fresh)) {
-      throw new Error('Changed');
+    const verify = async (): Promise<Strip> => {
+      const live = await captureStrip(session, false, check, label, frame.location.untitled ? this.host : 0, target,
+        this.second !== undefined);
+      check();
+      this.check();
+      if (JSON.stringify(frame.location) !== JSON.stringify(live.location)) throw new Error('Changed');
+      return live;
+    };
+    let fresh = await verify();
+    // A focused field may blink its caret. Wait for an exact visual match before
+    // submitting a search. No input has been dispatched at this point.
+    for (let i = 0; kind === 9 && i < 4 && !samePixels(frame, fresh); i++) {
+      await pause(i % 2 === 0 ? 130 : 360);
+      check();
+      this.check();
+      fresh = await verify();
     }
-    submitted();
-    if (sendWindow(this.lease, fresh, label, kind, point) !== 0) throw new Error('Dispatch');
+    const pointerOnly = this.desktop && !reviewed && text === undefined && kind !== 9;
+    if (!(pointerOnly ? samePoint(frame, fresh, point) : samePixels(frame, fresh))) throw new Error('Changed');
+    const finish = async (status: number): Promise<number> => {
+      let count = 0;
+      while (status === 5 && kind === 10 && count < 16) {
+        await pause(16);
+        count++;
+        check();
+        this.check();
+        status = nativeInput.nextDrag(this.lease);
+      }
+      while (status === 4 && count < 40) {
+        // A web input may re-create its editor as it receives focus and starts suggestions.
+        await pause(count === 0 ? (kind === 9 ? 320 : 850) : count === 1 ? 520 : 135);
+        count++;
+        check();
+        this.check();
+        status = nativeInput.nextField(this.lease);
+      }
+      return status;
+    };
+    let code: number;
+    if (text !== undefined && !/^[0-9 .-]+$/.test(text)) {
+      try {
+        code = await pasteField(text, (revision: number): Promise<number> => {
+          check();
+          this.check();
+          submitted();
+          return finish(revision ? sendWindow(this.lease, fresh, label, 8, point, revision) :
+            sendWindow(this.lease, fresh, label, kind, point, text));
+        });
+      } catch (err) {
+        if ((err as Error).message === 'Clipboard busy') throw new Error('Clipboard busy');
+        throw new Error('Clipboard changed');
+      }
+    } else {
+      submitted();
+      code = await finish(sendWindow(this.lease, fresh, label, kind, point, text));
+    }
+    if ((text !== undefined || kind === 9) && code === 2) throw new Error('Field changed');
+    if ((text !== undefined || kind === 9) && code === 3) throw new Error('Partial field');
+    if (code !== 0) throw new Error('Dispatch');
     this.check();
   }
 

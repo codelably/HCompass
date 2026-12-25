@@ -25,7 +25,10 @@ export class WindowBinding {
     if (event !== window.WindowEventType.WINDOW_ACTIVE && event !== window.WindowEventType.WINDOW_SHOWN) this.invalidate();
   };
 
-  constructor(context: UIContext, lost: () => void) {
+  private readonly externalNavigation: boolean;
+
+  constructor(context: UIContext, lost: () => void, externalNavigation: boolean = false) {
+    this.externalNavigation = externalNavigation;
     const name = context.getWindowName();
     if (!computerAvailable() || !name) throw new Error('Unavailable window');
     this.host = window.findWindow(name);
@@ -47,7 +50,9 @@ export class WindowBinding {
 
   private read(): string {
     const w = this.host;
-    if (!w.isWindowShowing() || !w.isFocused()) return '';
+    // Opening an external application can give that window focus. Only desktop
+    // navigation may keep a visible workbench as the authorization owner.
+    if (!w.isWindowShowing() || (!this.externalNavigation && !w.isFocused())) return '';
     const p = w.getWindowProperties();
     if (p.id !== this.id || !p.focusable || !p.touchable || p.isPrivacyMode || p.displayId === undefined) return '';
     const d = display.getDisplayByIdSync(p.displayId);

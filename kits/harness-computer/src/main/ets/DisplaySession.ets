@@ -1,3 +1,4 @@
+import { window } from '@kit.ArkUI';
 import { util } from '@kit.ArkTS';
 import { image } from '@kit.ImageKit';
 import { RequestSignal } from '@codelably/harness-llm';
@@ -5,7 +6,7 @@ import { encodeFrame } from './Capture';
 import { computerAvailable } from './Window';
 import nativeWindow from 'libhcwindow.so';
 
-/** 一次任务共用一个系统授权。相邻请求间只检查授权，不缓存图像。 */
+/** 每次共享只打开一个系统采集源。相邻请求间只检查授权，不缓存图像。 */
 export class DisplaySession {
   private id: number = 0;
   private timer: number = -1;
@@ -14,18 +15,58 @@ export class DisplaySession {
   private surface: string = '';
   private closed: boolean = false;
   private reading: boolean = false;
+  recover?: () => Promise<string>;
+  hostRect?: window.Rect;
+  windowsAuthorized: boolean = false;
+  private windowsOnly: boolean = false;
+
+  get partial(): boolean { return this.windowsOnly; }
 
   constructor(signal: RequestSignal) {
     this.signal = signal;
   }
 
-  private check(): void {
+  get active(): boolean { return !this.closed && !!this.id && !!this.surface; }
+
+  check(): void {
     if (this.closed || this.signal.isCancelled() || !computerAvailable()) throw new Error('Display unavailable');
     if (!this.id) return;
     const sample = nativeWindow.read(this.id);
     if (sample.code || (this.surface && sample.surface !== this.surface)) {
       this.signal.cancel();
       throw new Error('Capture revoked');
+    }
+    if (sample.surface) this.surface = sample.surface;
+  }
+
+  private start(): void {
+    if (this.id) return;
+    const id = nativeWindow.start(true);
+    if (id <= 0) throw new Error('Capture unavailable');
+    this.id = id;
+    this.off = this.signal.onCancel(() => this.close());
+    this.timer = setInterval(() => {
+      if (this.closed) return;
+      try { this.check(); } catch (error) { this.signal.cancel(); }
+    }, 120);
+  }
+
+  /** Wait for the OS to confirm the selected main display without acquiring a PixelMap. */
+  async authorize(): Promise<void> {
+    this.check();
+    if (this.active) return;
+    if (this.reading) throw new Error('Capture busy');
+    this.reading = true;
+    try {
+      this.start();
+      for (let attempt = 0; attempt < 375; attempt++) {
+        this.check();
+        if (this.active) return;
+        await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 80); });
+      }
+      throw new Error('Capture timeout');
+    } finally {
+      this.reading = false;
     }
   }
 
@@ -35,22 +76,20 @@ export class DisplaySession {
     this.reading = true;
     try {
       const until = Date.now() + (this.id ? 6500 : 30000);
-      if (!this.id) {
-        const id = nativeWindow.start(true);
-        if (id <= 0) throw new Error('Capture unavailable');
-        this.id = id;
-        this.off = this.signal.onCancel(() => this.close());
-        this.timer = setInterval(() => {
-          if (!this.closed && nativeWindow.read(this.id).code) this.signal.cancel();
-        }, 120);
-      }
+      this.start();
       let ready = 0;
       while (Date.now() < until) {
         this.check();
-        const surface = nativeWindow.read(this.id).surface;
-        if (surface) this.surface = surface;
+        const surface = this.surface;
         // 等待系统授权框退场，后续仍只读最初授权的 Surface。
         if (surface && ++ready >= 4) {
+          if (this.recover && ready >= (this.windowsOnly ? 5 : 14)) {
+            this.check();
+            this.windowsOnly = true;
+            const data = await this.recover();
+            this.check();
+            return data;
+          }
           let map: image.PixelMap | undefined;
           try { map = await image.createPixelMapFromSurface(surface); } catch (err) { map = undefined; }
           if (!map) {
@@ -59,6 +98,7 @@ export class DisplaySession {
           }
           const frame = await encodeFrame(map);
           this.check();
+          this.windowsOnly = false;
           return frame.data;
         }
         await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 80); });
@@ -95,6 +135,7 @@ export class DisplaySession {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.recover = undefined;
     if (this.timer !== -1) clearInterval(this.timer);
     this.off?.();
     if (this.id) nativeWindow.stop(this.id);

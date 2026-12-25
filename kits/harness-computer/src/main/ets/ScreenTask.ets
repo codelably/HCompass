@@ -1,11 +1,15 @@
 import { WindowStep, WindowPlan, windowFlow } from './WindowFlow';
 import { UIContext } from '@kit.ArkUI';
-import { visualClick, ConfirmClick } from './VisualClick';
+import { authorizeWindows, visualClick, ConfirmClick } from './VisualClick';
 import { common } from '@kit.AbilityKit';
 import { LLM, RequestSignal } from '@codelably/harness-llm';
 import { DisplaySession } from './DisplaySession';
+import { runDesktop, DesktopOptions } from './DesktopAgent';
+import { DesktopDriver } from './DesktopDriver';
 
 export interface ScreenHost {
+  agent?: (client: LLM, goal: string, check: () => void, progress: (label: string) => void,
+    submitted: () => void, options?: DesktopOptions) => Promise<ScreenReport>;
   flow?: (client: LLM, plan: WindowPlan, check: () => void, progress: (label: string) => void,
     confirm: ConfirmClick, submitted: () => void, identify?: (image: string) => Promise<boolean>) => Promise<ScreenReport>;
   click?: (client: LLM, action: string, check: () => void, progress: (label: string) => void,
@@ -183,9 +187,84 @@ function parseDecision(raw: string): Decision {
   throw new Error('Unsupported decision');
 }
 
-export function screenHost(context: common.UIAbilityContext, signal: RequestSignal, ui?: UIContext): ScreenHost {
+/** One explicit foreground chat grant. No frames, input permissions or task budgets are retained. */
+export class DesktopSharing {
+  private readonly lifetime: RequestSignal = new RequestSignal();
+  private readonly display: DisplaySession = new DisplaySession(this.lifetime);
+  private current?: RequestSignal;
+  private opening: boolean = false;
+  private client?: LLM;
+
+  constructor(ended: () => void) {
+    this.lifetime.onCancel(() => {
+      this.display.close();
+      this.current?.cancel();
+      this.client = undefined;
+      ended();
+    });
+  }
+
+  get active(): boolean { return !this.lifetime.isCancelled() && this.display.active; }
+
+  /** Called from the user's switch gesture. No task or model request is started here. */
+  async authorize(context: common.UIAbilityContext): Promise<void> {
+    if (this.opening || this.current) throw new Error('Capture busy');
+    this.opening = true;
+    try {
+      await this.display.authorize();
+      this.display.check();
+      if (!this.display.windowsAuthorized) {
+        await authorizeWindows(context, () => this.display.check());
+        this.display.check();
+        this.display.windowsAuthorized = true;
+      }
+    } catch (error) {
+      this.close();
+      throw new Error((error as Error).message);
+    } finally {
+      this.opening = false;
+    }
+  }
+
+  close(): void { this.lifetime.cancel(); }
+
+  /** @internal Only the model host may borrow the live display, for one task at a time. */
+  async use(client: LLM, signal: RequestSignal,
+    run: (display: DisplaySession) => Promise<ScreenReport>): Promise<ScreenReport> {
+    if (this.lifetime.isCancelled() || signal.isCancelled()) throw new Error('Capture revoked');
+    if (this.opening || this.current) throw new Error('Capture busy');
+    if (this.client && this.client !== client) {
+      this.close();
+      throw new Error('Model changed');
+    }
+    this.client = client;
+    this.current = signal;
+    // Cancelling one task must not revoke a switch-owned share. Lazy HAR hosts
+    // still cancel an outstanding OS picker if they stop before authorization.
+    const off = signal.onCancel(() => { if (!this.display.active) this.close(); });
+    try {
+      this.display.check();
+      const result = await run(this.display);
+      this.display.check();
+      return result;
+    } catch (error) {
+      this.current = undefined;
+      if (!this.display.active) this.close();
+      throw new Error((error as Error).message);
+    } finally {
+      off();
+      this.current = undefined;
+      // The recovery closure references this task's driver, window list and grant.
+      this.display.recover = undefined;
+      this.display.hostRect = undefined;
+    }
+  }
+}
+
+export function screenHost(context: common.UIAbilityContext, signal: RequestSignal, ui?: UIContext,
+  mode: 'model' | 'legacy' = 'legacy'): ScreenHost {
   const session = new DisplaySession(signal);
-  return {
+  const host: ScreenHost = {
     flow: async (client: LLM, plan: WindowPlan, check: () => void, progress: (label: string) => void,
       confirm: ConfirmClick, submitted: () => void, identify?: (image: string) => Promise<boolean>): Promise<ScreenReport> => {
       if (!ui) throw new Error('Missing UI');
@@ -211,6 +290,19 @@ export function screenHost(context: common.UIAbilityContext, signal: RequestSign
       }
     }
   };
+  if (mode === 'model') {
+    host.agent = async (client: LLM, goal: string, check: () => void, progress: (label: string) => void,
+      submitted: () => void, options?: DesktopOptions): Promise<ScreenReport> => {
+      if (!ui) throw new Error('Missing UI');
+      const execute = async (display: DisplaySession): Promise<ScreenReport> => {
+        const driver = new DesktopDriver(context, ui, display, signal, check, progress, submitted);
+        try { return await runDesktop(client, goal, signal, driver, check, progress, options); }
+        finally { driver.close(); }
+      };
+      return options?.sharing ? options.sharing.use(client, signal, execute) : execute(session);
+    };
+  }
+  return host;
 }
 
 /** 一次授权对应一个目标和固定的模型。任何状态下都不能发送历史画面或重放已派发的动作。 */
@@ -219,6 +311,7 @@ export class ScreenTask {
   readonly action: string;
   private readonly plan?: WindowPlan;
 
+  get modelDriven(): boolean { return this.host.agent !== undefined; }
   get invalidWindow(): boolean { return !!this.plan && !this.plan.steps.length && !this.plan.find && !this.plan.app; }
   get autoWindows(): number { return this.plan?.goals?.length ?? 0; }
   get centerApp(): string { return this.plan?.app ?? ''; }
@@ -233,15 +326,23 @@ export class ScreenTask {
   private used: boolean = false;
   private submitted: boolean = false;
 
-  constructor(client: LLM, goal: string, host: ScreenHost, signal: RequestSignal) {
+  private readonly options?: DesktopOptions;
+
+  constructor(client: LLM, goal: string, host: ScreenHost, signal: RequestSignal, options?: DesktopOptions) {
+    this.options = options;
     this.client = client;
     this.goal = goal;
+    this.host = host;
+    this.signal = signal;
+    if (host.agent) {
+      this.target = '';
+      this.action = '';
+      return;
+    }
     const shortcut = actionOf(goal);
     this.plan = shortcut ? undefined : windowPlan(goal);
     this.action = this.plan ? '窗口操作' : shortcut;
     this.target = this.action ? '' : targetOf(goal);
-    this.host = host;
-    this.signal = signal;
   }
 
   stop(): void { this.signal.cancel(); }
@@ -261,11 +362,20 @@ export class ScreenTask {
     };
     const timer = setTimeout(() => this.signal.cancel(), 120000);
     let off: () => void = () => {};
-    const stopped = new Promise<ScreenReport>((resolve, reject) => {
-      off = this.signal.onCancel(() => reject(new Error('Cancelled')));
-    });
     try {
+      // onCancel invokes its listener immediately for an already stopped task.
       check();
+      const stopped = new Promise<ScreenReport>((resolve, reject) => {
+        off = this.signal.onCancel(() => reject(new Error('Cancelled')));
+      });
+      if (this.host.agent) {
+        const result = await Promise.race([this.host.agent(this.client, this.goal, check, progress, () => {
+          check();
+          this.submitted = true;
+        }, this.options), stopped]);
+        check();
+        return result;
+      }
       if (this.plan) {
         if (this.invalidWindow || (this.windowSearch || this.centerApp ? !allowNavigation : !confirm) || !this.host.flow) throw new Error('Invalid window task');
         let sent = 0;

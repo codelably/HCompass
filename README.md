@@ -24,7 +24,7 @@
 | [HCompass Kits](https://hcompass.codelably.com/kits/) | 独立能力库 | [选择独立 HAR](#kits) |
 | [HCompass Harness](https://hcompass.codelably.com/harness/) | 鸿蒙原生智能体工作台 | [运行工作台](#harness) |
 
-**2.2 版本重点**　新增原生智能体工作台、五个可分别接入的 HAR 和两个工作台模板。鸿蒙 PC 支持按任务授权的「电脑使用」，可以从应用中心打开应用并在目标窗口中查找内容。[查看版本说明](CHANGELOG.md)
+**2.2 版本重点**　新增原生智能体工作台、五个可分别接入的 HAR 和两个工作台模板。鸿蒙 PC 支持「电脑使用」，可以从应用中心打开应用并在目标窗口中查找内容。[查看版本说明](CHANGELOG.md)
 
 <a id="framework"></a>
 ## HCompass Framework
@@ -72,7 +72,7 @@ hvigorw -p product=default assembleHap
 | [Harness LLM](kits/harness-llm/README.md) | `@codelably/harness-llm` | 用四种协议发起流式对话、图文请求和工具调用提议 |
 | [Harness](kits/harness/README.md) | `@codelably/harness` | 管理会话、工具审批、执行预算和中断恢复 |
 | [Harness UI](kits/harness-ui/README.md) | `@codelably/harness-ui` | 复用会话、输入栏、代码块和审批组件 |
-| [Harness Computer](kits/harness-computer/README.md) | `@codelably/harness-computer` | 在鸿蒙 PC 上观察主屏、切换应用、查找并核对窗口内容 |
+| [Harness Computer](kits/harness-computer/README.md) | `@codelably/harness-computer` | 在鸿蒙 PC 上规划任务、管理日程、切换应用和操作可见窗口 |
 
 每个库的 README 都列出了接入方法、依赖和示例。只需要模型调用时，单独使用 Harness LLM 即可。
 
@@ -93,7 +93,7 @@ node tools/hcompass.cjs check
 在 DevEco Studio 中运行 `entry`。需要 API 24 系统智能体入口时，在源码根目录使用 `node tools/hcompass.cjs init ../AgentApp harness-agent com.example.agentapp`。[系统入口示例](https://hcompass.codelably.com/harness/agent.html)当前用于本地笔记整理。
 
 - **鸿蒙原生工作台**用 ArkTS 和 ArkUI 实现，无需捆绑 Electron。独立模板在 API 23 下的 Release 未签名 entry HAP 实测为 **5,212,347 字节，约 5.21 MB**。[复测方法与范围](packages/harness-workbench/README.md#复测工作台包体)
-- **电脑使用**支持主屏观察、[从应用中心打开应用](https://hcompass.codelably.com/harness/workbench.html#应用中心)和[跨窗口查找](https://hcompass.codelably.com/harness/workbench.html#自动选窗)。按任务授权，用户可随时停止。应用中心暂只识别当前可见页。手机和平板保留普通图文对话。
+- **电脑使用**支持根据目标调用系统日历、观察主屏、填写普通字段、[从应用中心打开应用](https://hcompass.codelably.com/harness/workbench.html#应用中心)和[跨窗口查找](https://hcompass.codelably.com/harness/workbench.html#自动选窗)。打开开关时申请共享主屏，同一前台会话和模型可连续使用。可随时停止任务，关闭开关结束共享。应用中心暂只识别当前可见页。手机和平板保留普通图文对话。
 - **扩展与工具**可以通过 Skill、Workflow、原生 HAR 和 MCP 接入。依赖桌面程序或命令的插件需要匹配的运行环境，可将测试与构建交给已授权的工作站。[插件运行条件](https://hcompass.codelably.com/harness/plugins.html#插件运行条件)
 - **嵌入已有应用**时，可只接入[智能体运行时](kits/harness/README.md)，或注册[工作台功能包](packages/harness-workbench/README.md)。
 

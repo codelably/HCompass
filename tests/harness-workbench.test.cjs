@@ -13,10 +13,19 @@ function source(file) {
 }
 const model = source('kits/harness-ui/src/main/ets/Chat').split('@ComponentV2')[0];
 const business = ['ModelVault','PluginRegistry.generated','NativeRegistry.generated','Workflow','Planning','Jobs','Project','CodeScope','SessionTools','Repair','Schedule','MemoryBook','References','Workstation','LineRepair','ProjectStation','AgentLanguage','Actions','SummaryChecks','TraceModel','Spaces','Workspace'].map(name=>source('packages/harness-workbench/src/main/ets/'+name));
-const create = new Function(...Object.keys(runtime),'relationalStore','asset','cryptoFramework','util','PcTask','DesktopGuide','ScreenTask',
+const create = new Function(...Object.keys(runtime),'relationalStore','asset','cryptoFramework','util','PcTask','DesktopGuide','ScreenTask','DesktopSharing',
   stripTypeScriptTypes([model,...business].join('\n'),{mode:'transform'})+
   '\nreturn {AgentLanguage,terminalFrame,languageReport,reviseSource,parseStationManifest,stationChanges,outputPage,ProjectStation,validWorkstationArgs,stationSummary,stationJob,stationFiles,stationText,traceTurns,elapsed,forkPoints,pathCalls,pathTokens,treeUsage,timeline,workstationRecord,chainSummary,replanStop,makeBrief,parseOutline,parseFindings,delivery,priorText,planCalls,planTokens,Workspace,ApprovalGate,normalize,ModelVault,routeKey,JobStore,createGroup,projectNodes,parsePatch,compareChangeSet,issuePoint,sourceWindow,relatedCopies,threeWay,compactEdit,textDigest};');
 
+const {DesktopSharing}=runtime.load('harness-computer',['src/main/ets/ScreenTask'],'DesktopSharing',{
+  RequestSignal:runtime.RequestSignal,authorizeWindows:async(ctx,check)=>{await ctx.grant?.();check()},
+  DisplaySession:class {
+    active=false;
+    async authorize(){this.active=true}
+    check(){if(!this.active)throw Error('Revoked')}
+    close(){this.active=false}
+  }
+});
 function context(t, demo = true, taskType, guideType, screenType) {
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
@@ -43,7 +52,7 @@ function context(t, demo = true, taskType, guideType, screenType) {
     return {updateSync:b=>hash.update(b.data),digestSync:()=>({data:hash.digest()})}}};
   const util={generateRandomUUID:()=>require('node:crypto').randomUUID(),TextEncoder:class{encodeInto(s){return new TextEncoder().encode(s)}},
     TextDecoder:{create:()=>({decodeToString:b=>new TextDecoder().decode(b)})}};
-  const api=create(...Object.values(runtime),{getRdbStore:open,SecurityLevel:{S3:3}},asset,framework,util,taskType,guideType,screenType);
+  const api=create(...Object.values(runtime),{getRdbStore:open,SecurityLevel:{S3:3}},asset,framework,util,taskType,guideType,screenType,DesktopSharing);
   // Existing workflow fixtures explicitly opt into the offline demo.
   class DemoWorkspace extends api.Workspace {
     constructor(account,group,registry,space) { super(account,group,registry,true,space) }
@@ -4747,7 +4756,7 @@ test('电脑使用只发送已确认主屏与问题，不附加工具和历史�
   assert.equal(sent.length,1);
   assert.equal(desk.visionAvailable,true);
   assert.equal(desk.screenAvailable,true);
-  desk.setComputer(true);
+  await desk.setComputer(true,{});
   desk.chat.draft='绿色按钮是什么？';
   const image='data:image/jpeg;base64,/9j/AAAA';
   await desk.observeWindow(async()=>image,'整个主屏');
@@ -4773,7 +4782,7 @@ test('电脑使用在问题改变、主动取消、退到后台、切换模型�
   const client=runtime.LLM.create(route,{async send(){sent++;throw Error('unexpected')}});
   await desk.connect(client,route.model,false,route,true);
   const read=async()=>'data:image/jpeg;base64,/9j/AAAA';
-  desk.setComputer(true);
+  await desk.setComputer(true,{});
   desk.chat.draft='观察';
   await desk.observeWindow(read,'整个主屏');
   desk.chat.draft='改变问题';
@@ -4791,12 +4800,12 @@ test('电脑使用在问题改变、主动取消、退到后台、切换模型�
   assert.equal(desk.windowPreview,'');
   await desk.observeWindow(read,'整个主屏');desk.visible(false);
   assert.equal(desk.windowPreview,'');assert.equal(desk.computer,false);
-  desk.visible(true);desk.setComputer(true);
+  desk.visible(true);await desk.setComputer(true,{});
   await desk.observeWindow(read,'整个主屏');
   await desk.useModel({...route,model:'unknown'},'fixture',false);
   assert.equal(desk.visionAvailable,false);assert.equal(desk.screenAvailable,false);
   assert.equal(desk.windowPreview,'');assert.equal(desk.computer,false);
-  desk.setComputer(true);assert.equal(desk.computer,false);
+  await desk.setComputer(true,{});assert.equal(desk.computer,false);
   await desk.confirmWindow();assert.equal(sent,0);
   desk.dispose();
 });
@@ -4822,7 +4831,7 @@ test('电脑操作的发送、授权与执行各自审批，旧按钮与重复�
   t.after(()=>desk.dispose());
   const client=runtime.LLM.create(route,{async send(){throw Error('unexpected')}});
   await desk.connect(client,route.model,false,route,true);
-  desk.setComputer(true);desk.chat.draft='切换视图';
+  await desk.setComputer(true,{});desk.chat.draft='切换视图';
   const work=desk.runPcTask({});
   const first=desk.pcReview;
   assert.equal(first.button,'发送本步');assert.match(first.details,/状态　列表/);
@@ -4855,7 +4864,7 @@ test('电脑操作退到后台、改变问题、过期、换模型或接管时�
   const client=runtime.LLM.create(route,{async send(){throw Error('unexpected')}});
   for(const reason of ['hidden','draft','expired','discard','model','deny']){
     desk.visible(true);await desk.connect(client,route.model,false,route,true);
-    desk.setComputer(true);desk.chat.draft='切换视图';
+    await desk.setComputer(true,{});desk.chat.draft='切换视图';
     const work=desk.runPcTask({});
     const old=desk.pcReview;assert.equal(old.step,2);
     if(reason==='hidden')desk.visible(false);
@@ -4881,7 +4890,7 @@ test('主屏选择指引后不会再走问答发送路径，重复复核和迟�
   const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
   await desk.connect(runtime.LLM.create(route,{send:()=>assert.fail()}),route.model,false,route,true);
   const frame={layout:'layout',region:{width:1560,height:1040},data:'data:image/jpeg;base64,/9j/AAAA'};
-  desk.setComputer(true);desk.chat.draft='找到按钮';
+  await desk.setComputer(true,{});desk.chat.draft='找到按钮';
   await desk.observeWindow(async()=>frame.data,'仅本窗口');
   assert.equal(desk.canGuide,false);desk.discardWindow();
   await desk.observeWindow(async()=>frame,'整个主屏');
@@ -4913,7 +4922,7 @@ test('指引发图前重新绑定问题和期限，取消旧模型请求后不�
   await desk.connect(runtime.LLM.create(route,{send:()=>assert.fail()}),route.model,false,route,true);
   const frame={layout:'desktop',region:{width:1560,height:1040},data:'data:image/jpeg;base64,/9j/AAAA'};
   const preview=()=>desk.observeWindow(async()=>frame,'整个主屏');
-  desk.setComputer(true);desk.chat.draft='两行\n问题';
+  await desk.setComputer(true,{});desk.chat.draft='两行\n问题';
   await preview();assert.equal(desk.canGuide,false);assert.match(desk.guideHint,/单行/);desk.discardWindow();
   desk.chat.draft='找到按钮';await desk.observeWindow(async()=>({...frame,layout:''}),'整个主屏');
   assert.equal(desk.canGuide,false);assert.match(desk.guideHint,/稳定/);desk.discardWindow();
@@ -4938,7 +4947,7 @@ test('视觉目标变化和未获得复核画面均清理指引，分别解释�
   const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
   await desk.connect(runtime.LLM.create(route,{send:()=>assert.fail()}),route.model,false,route,true);
   const frame={layout:'desktop',region:{width:1560,height:1040},data:'data:image/jpeg;base64,/9j/AAAA'};
-  desk.setComputer(true);desk.chat.draft='新建标签页';
+  await desk.setComputer(true,{});desk.chat.draft='新建标签页';
   for(const denied of [false,true]){
     await desk.observeWindow(async()=>frame,'整个主屏');await desk.suggestDesktop();
     await desk.recheckDesktop(async()=>{if(denied)throw Error('refused');return frame});
@@ -4948,13 +4957,88 @@ test('视觉目标变化和未获得复核画面均清理指引，分别解释�
   }
 });
 
+test('电脑使用开启后直接交给模型，日历回执直接入会话且没有过程消息',async t=>{
+  const {ScreenTask}=runtime.load('harness-computer',['src/main/ets/ScreenTask'],'ScreenTask');
+  const {Workspace,db}=context(t,false,undefined,undefined,ScreenTask);
+  const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
+  const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
+  await desk.connect(client,route.model,true,route,true);
+  const goal='帮我在日历中创建一个日程：提醒我明天早上9点开会。';
+  await desk.setComputer(true,{});desk.chat.draft=goal;
+  let calls=0;
+  const create=()=>({async agent(model,prompt,check,progress,submitted){
+    assert.equal(model,client);assert.equal(prompt,goal);calls++;
+    check();progress('仅测试的中间规划');submitted();
+    return {text:'已创建并核对日程「开会」',tokens:21,frames:0};
+  },close(){}});
+  await desk.runScreen(create);
+  assert.equal(calls,1);assert.equal(desk.pcReview,undefined);
+  assert.equal(desk.lastAnswer,'已创建并核对日程「开会」');
+  const events=JSON.stringify(db.prepare('select * from harness_events').all());
+  assert.ok(events.includes(goal));
+  assert.doesNotMatch(events,/仅测试的中间规划|calendar_create|base64/);
+});
+
+test('直接使用最近三轮已授权内容，每轮过期后不再发给模型',async t=>{
+  const {ScreenTask}=runtime.load('harness-computer',['src/main/ets/ScreenTask'],'ScreenTask');
+  const {Workspace}=context(t,false,undefined,undefined,ScreenTask);
+  const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
+  const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
+  await desk.connect(client,route.model,true,route,true);
+  await desk.setComputer(true,{});
+  const received=[];
+  const create=()=>({async agent(model,prompt,check,progress,submitted,options){
+    received.push([...(options.earlier??[]),...(options.previous?[options.previous]:[])].map(v=>v.goal));
+    return {text:'本轮回答',tokens:8,frames:1};
+  },close(){}});
+  const submit=async(n,expected)=>{
+    desk.chat.draft='查资料'+n;
+    const done=desk.runScreen(create);
+    assert.equal(desk.pcReview,undefined);await done;
+    assert.deepEqual(received.at(-1),expected);
+  };
+  for(let i=0;i<5;i++)await submit(i,Array.from({length:i},(_,n)=>'查资料'+n).slice(-3));
+  desk.computerTurns[0].at-=601000;
+  await submit(5,['查资料3','查资料4']);
+  for(const turn of desk.computerTurns)turn.at-=601000;
+  await submit(6,[]);
+});
+
+test('连续电脑任务披露同一会话上一轮与变更目标，清空开关后不再共享',async t=>{
+  const {ScreenTask}=runtime.load('harness-computer',['src/main/ets/ScreenTask'],'ScreenTask');
+  const {Workspace}=context(t,false,undefined,undefined,ScreenTask);
+  const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
+  const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
+  await desk.connect(client,route.model,true,route,true);
+  const first='明早九点开会，提醒我。',result='已创建日程「开会」';
+  const previous=[];
+  const create=()=>({async agent(model,prompt,check,progress,submitted,options){
+    previous.push(options.previous);
+    if(previous.length===2){
+      const ok=await options.review('取消这条日程？','开会 · 09:00','确认取消日程');
+      assert.ok(ok);
+    }
+    check();submitted();return {text:result,frames:0,tokens:3};
+  },close(){}});
+  await desk.setComputer(true,{});desk.chat.draft=first;
+  await desk.runScreen(create);
+  desk.chat.draft='取消刚才的会议';
+  const b=desk.runScreen(create);
+  await until(()=>desk.pcReview);
+  assert.equal(desk.pcReview.button,'确认取消日程');
+  desk.answerPc(desk.pcReview,true);await b;
+  desk.setComputer(false);await desk.setComputer(true,{});desk.chat.draft='查阅下周活动';
+  await desk.runScreen(create);
+  assert.deepEqual(previous,[undefined,{goal:first,result},undefined]);
+});
+
 test('可见窗口操作独立确认落点，旧审批失效，只记录最终文字',async t=>{
   const {ScreenTask}=runtime.load('harness-computer',['src/main/ets/ScreenTask'],'ScreenTask');
   const {Workspace,db}=context(t,false,undefined,undefined,ScreenTask);
   const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
   const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
   await desk.connect(client,route.model,true,route,true);
-  desk.setComputer(true);desk.chat.draft='浏览器新建一个空白标签页';
+  await desk.setComputer(true,{});desk.chat.draft='浏览器新建一个空白标签页';
   let inputs=0,closed=0;
   const create=()=>({
     async click(llm,action,check,progress,confirm,submitted){
@@ -4995,7 +5079,7 @@ test('主屏按任务确认，只显示和存储最后的文字，取消时不�
     close:()=>frames.push('close')
   });
   await desk.connect(client,route.model,true,route,true);
-  desk.setComputer(true);desk.chat.draft='用日历看看本周五是几号';
+  await desk.setComputer(true,{});desk.chat.draft='用日历看看本周五是几号';
   const rejected=desk.runScreen(create);
   const old=desk.pcReview;assert.equal(old.button,'授权本次任务');
   desk.answerPc(old,false);await rejected;
@@ -5028,7 +5112,7 @@ test('主屏任务在等帧时退后台，关流、保留问题、禁止后续�
   let done,closed=0,calls=0;
   const client=runtime.LLM.create(route,{async send(){calls++}});
   await desk.connect(client,route.model,false,route,true);
-  desk.setComputer(true);desk.chat.draft='看看屏幕';
+  await desk.setComputer(true,{});desk.chat.draft='看看屏幕';
   const work=desk.runScreen(()=>({next:()=>new Promise(r=>{done=r}),close:()=>closed++}));
   desk.answerPc(desk.pcReview,true);await until(()=>done);
   desk.visible(false);await work;
@@ -5044,7 +5128,7 @@ test('指定窗口滚动在本地核对，旧步骤、失效授权和未完成�
   const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
   const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
   await desk.connect(client,route.model,true,route,true);
-  desk.setComputer(true);desk.chat.draft='在阅读手记中点击删除';
+  await desk.setComputer(true,{});desk.chat.draft='在阅读手记中点击删除';
   const sent=[];
   const create=()=>({
     async flow(llm,plan,check,progress,confirm,submit){
@@ -5079,7 +5163,7 @@ test('自动选窗先说明整屏外发与窗口数量，拒绝后不采集，�
   const {Workspace,db}=context(t,false,undefined,undefined,ScreenTask);
   const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
   const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
-  await desk.connect(client,route.model,true,route,true);desk.setComputer(true);
+  await desk.connect(client,route.model,true,route,true);await desk.setComputer(true,{});
   let started=0;
   const host=()=>({async flow(llm,plan,check,progress,confirm,submitted){
     started++;assert.deepEqual(plan.goals,['活动时间','集合地点']);
@@ -5100,7 +5184,7 @@ test('主屏自动查找显示范围和接收方，身份确认后不需要单�
   const {Workspace,db}=context(t,false,undefined,undefined,ScreenTask);
   const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
   const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
-  await desk.connect(client,route.model,true,route,true);desk.setComputer(true);
+  await desk.connect(client,route.model,true,route,true);await desk.setComputer(true,{});
   let asked=0;
   const host=()=>({async flow(llm,plan,check,progress,confirm,submitted,identify){
     asked++;assert.equal(plan.find,'第二章的简介');
@@ -5120,4 +5204,72 @@ test('主屏自动查找显示范围和接收方，身份确认后不需要单�
   desk.answerPc(identity,true);await task;assert.equal(desk.pcReview,undefined);
   assert.equal(asked,1);assert.equal(desk.lastAnswer,'画面显示“城市漫步”。');
   assert.doesNotMatch(JSON.stringify(db.prepare('select * from harness_events').all()),/base64|\/9j\/|点击第二章|明天的计划/);
+});
+
+test('开关授权后第一条及后续任务不再弹卡，拒绝具体变更、停止当前任务都不结束共享',async t=>{
+  const {ScreenTask}=runtime.load('harness-computer',['src/main/ets/ScreenTask'],'ScreenTask');
+  const {Workspace}=context(t,false,undefined,undefined,ScreenTask);
+  const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
+  const client=runtime.LLM.create(route,{async send(){throw Error('Unexpected upload')}});
+  await desk.connect(client,route.model,true,route,true);
+  const values=[];
+  const create=()=>({async agent(model,goal,check,progress,sent,options){
+    values.push(options.sharing);
+    if(goal==='修改')assert.equal(await options.review('更新文件？','内容','确认写入'),false);
+    if(goal==='停止')return new Promise(()=>{});
+    return {text:'OK',frames:1,tokens:1};
+  },close(){}});
+  let prompts=0;
+  const start=async()=>{
+    await desk.setComputer(true,{grant:()=>prompts++});
+    assert.ok(desk.computer);assert.ok(desk.desktopSharing.active);assert.equal(desk.pcReview,undefined);
+    return desk.desktopSharing;
+  };
+  const first=await start();assert.equal(values.length,0);
+  assert.equal(await start(),first);assert.equal(prompts,1);
+  desk.chat.draft='看主屏';await desk.runScreen(create);
+  desk.chat.draft='修改';const next=desk.runScreen(create);
+  await until(()=>desk.pcReview);
+  assert.equal(desk.pcReview.button,'确认写入');
+  desk.answerPc(desk.pcReview,false);await next;assert.equal(desk.computer,true);
+  desk.chat.draft='停止';const pending=desk.runScreen(create);desk.discardWindow();await pending;
+  desk.chat.draft='再看看';await desk.runScreen(create);
+  assert.equal(prompts,1);assert.deepEqual(values,[first,first,first,first]);
+  await desk.setComputer(false);assert.equal(desk.computer,false);assert.equal(first.active,false);
+  const second=await start();assert.notEqual(first,second);
+  second.close();assert.equal(desk.computer,false);
+  await start();desk.visible(false);assert.equal(desk.computer,false);
+  desk.visible(true);await start();desk.select('');assert.equal(desk.computer,false);
+  await start();await desk.connect(client,route.model,true,route,true);assert.equal(desk.computer,false);
+  await start();desk.chat.session+='-other';desk.chat.draft='结束';await desk.runScreen(create);
+  assert.equal(values.length,4);assert.equal(desk.computer,false);assert.equal(desk.pcReview,undefined);
+});
+
+test('授权请求期间禁发、拒绝保持关闭，迟到的系统回调不能恢复已关闭或新开的会话',async t=>{
+  const {Workspace}=context(t,false);
+  const desk=new Workspace();await desk.open({});t.after(()=>desk.dispose());
+  let calls=0;
+  const client=runtime.LLM.create(route,{async send(){calls++;throw Error('Unexpected upload')}});
+  await desk.connect(client,route.model,true,route,true);
+  desk.chat.draft='保留我的输入';
+  await desk.setComputer(true,{grant:()=>{throw Error('Denied')}});
+  assert.equal(desk.computer,false);assert.equal(desk.authorizingComputer,false);assert.match(desk.chat.notice,/权限|授权/);
+  for(const change of ['off','background','select']){
+    let resolve;
+    const ready=new Promise(r=>resolve=r);
+    const work=desk.setComputer(true,{grant:()=>ready});
+    await until(()=>desk.authorizingComputer);
+    await desk.setComputer(true,{grant:()=>calls++});
+    await desk.send();await desk.runScreen(()=>calls++);
+    assert.equal(desk.computer,false);assert.equal(calls,0);
+    if(change==='off')await desk.setComputer(false);
+    if(change==='background'){desk.visible(false);desk.visible(true)}
+    if(change==='select')desk.select('');
+    assert.equal(desk.authorizingComputer,false);
+    await desk.setComputer(true,{});
+    const newer=desk.desktopSharing;
+    resolve();await work;
+    assert.ok(desk.computer);assert.equal(desk.desktopSharing,newer);
+    await desk.setComputer(false);
+  }
 });

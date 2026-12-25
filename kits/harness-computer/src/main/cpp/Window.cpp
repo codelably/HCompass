@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <pthread.h>
 
+void RegisterDocument(napi_env env, napi_value exports);
 void RegisterInput(napi_env env, napi_value exports);
 
 namespace {
@@ -203,6 +204,7 @@ napi_value Init(napi_env env, napi_value exports)
     };
     napi_define_properties(env, exports, 3, methods);
     RegisterInput(env, exports);
+    RegisterDocument(env, exports);
     return exports;
 }
 napi_module module = {1, 0, nullptr, Init, "hcwindow", nullptr, {0}};

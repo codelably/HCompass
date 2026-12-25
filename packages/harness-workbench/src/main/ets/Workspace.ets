@@ -1,4 +1,4 @@
-import { DesktopGuide, DesktopFrame, ScreenPoint, PcTask, PcTaskTarget, PcTaskReview, ScreenTask, ScreenHost, ScreenReport, ClickPreview, ActionProposal, Disclosure, Control } from '@codelably/harness-computer';
+import { DesktopGuide, DesktopFrame, DesktopTurn, DesktopOptions, DesktopSharing, ScreenPoint, PcTask, PcTaskTarget, PcTaskReview, ScreenTask, ScreenHost, ScreenReport, ClickPreview, ActionProposal, Disclosure, Control } from '@codelably/harness-computer';
 import { ArtifactVersion, DeliveryReceipt, RdbVersionStorage, ProjectManifest, readProjectManifest, ProjectRule, projectRules, ruleBlock,
   SessionMatch, exportDialogue, visibleMessage } from '@codelably/harness';
 import { SpaceDirectory, SpaceEntry, DialogueIndex, SessionEdge, stationBinding } from './Spaces';
@@ -287,6 +287,11 @@ export interface PcReview {
   button: string;
   progress: string;
   expiresAt: number;
+}
+
+interface RecentDesktopTurn {
+  value: DesktopTurn;
+  at: number;
 }
 
 @ObservedV2
@@ -2086,6 +2091,11 @@ export class Workspace {
   @Trace visionAvailable: boolean = false;
   @Trace screenAvailable: boolean = false;
   @Trace computer: boolean = false;
+  @Trace authorizingComputer: boolean = false;
+  private desktopSharing?: DesktopSharing;
+  private shareSession: string = '';
+  private shareRoute: string = '';
+
   @Trace observing: boolean = false;
   @Trace windowPreview: string = '';
   @Trace windowScope: string = '';
@@ -2099,6 +2109,9 @@ export class Workspace {
   private guide?: DesktopGuide;
   private screenRequest?: RequestSignal;
   private windowPrompt: string = '';
+  private computerTurns: RecentDesktopTurn[] = [];
+  private computerSession: string = '';
+  private computerRoute: string = '';
   private windowSession: string = '';
   private windowRoute: string = '';
   private windowUntil: number = 0;
@@ -2113,15 +2126,38 @@ export class Workspace {
       client.baseURL === this.destination.replace(/\/+$/, '');
   }
 
-  setComputer(enabled: boolean): void {
-    this.stopScreen();
-    if (!enabled) return;
-    if (!this.canObserve()) {
+  async setComputer(enabled: boolean, context?: common.UIAbilityContext): Promise<void> {
+    if (!enabled) { this.stopScreen(); return; }
+    if (this.authorizingComputer || this.computer) return;
+    if (!context || !this.canObserve()) {
       this.chat.notice = '请使用支持图片的主模型，并移除附件、引用和本轮设置。';
       return;
     }
     this.chat.notice = '';
-    this.computer = true;
+    const grant: DesktopSharing = new DesktopSharing(() => {
+      if (this.desktopSharing !== grant) return;
+      const pending = this.authorizingComputer;
+      this.stopScreen();
+      this.chat.notice = pending ? '未获得屏幕共享权限，电脑使用未开启。' : '主屏共享已结束，电脑使用已关闭。';
+    });
+    this.desktopSharing = grant;
+    this.shareSession = this.chat.session;
+    this.shareRoute = this.route;
+    this.authorizingComputer = true;
+    try {
+      await grant.authorize(context);
+      if (this.desktopSharing !== grant) return;
+      if (!grant.active || !this.canObserve() || this.shareSession !== this.chat.session || this.shareRoute !== this.route) {
+        this.stopScreen();
+        return;
+      }
+      this.authorizingComputer = false;
+      this.computer = true;
+    } catch (error) {
+      if (this.desktopSharing !== grant) return;
+      this.stopScreen();
+      this.chat.notice = '主屏共享未启动，请检查系统授权。';
+    }
   }
 
   private matchesWindow(): boolean {
@@ -2142,7 +2178,8 @@ export class Workspace {
     if (task !== this.pcTask || !this.matchesWindow() || this.pcReply || Date.now() >= expiresAt) {
       return Promise.resolve(false);
     }
-    const ticket: PcReview = { id: ++this.pcSequence, step, title, details, button, progress, expiresAt, preview, identity };
+    const ticket: PcReview = {
+      id: ++this.pcSequence, step, title, details, button, progress, expiresAt, preview, identity };
     this.pcReview = ticket;
     return new Promise<boolean>((resolve: (value: boolean) => void) => {
       this.pcReply = resolve;
@@ -2160,7 +2197,8 @@ export class Workspace {
     clearTimeout(this.pcTimer);
     this.pcTimer = -1;
     this.pcProgress = ticket.progress;
-    reply(allowed && this.matchesWindow() && Date.now() < ticket.expiresAt);
+    const accepted = allowed && this.matchesWindow() && Date.now() < ticket.expiresAt;
+    reply(accepted);
   }
 
   private windowNotice(error: Error, sent: boolean): string {
@@ -2209,8 +2247,24 @@ export class Workspace {
       this.chat.notice = '请用 480 字以内的单行文字描述本次任务。';
       return;
     }
+    if (!this.desktopSharing?.active || this.shareSession !== this.chat.session || this.shareRoute !== this.route) {
+      this.stopScreen();
+      this.chat.notice = '主屏授权已失效，请重新打开电脑使用。';
+      return;
+    }
     const signal = new RequestSignal();
-    const task = new ScreenTask(this.provider, goal, create(signal), signal);
+    const now = Date.now();
+    const turns = this.computerSession === this.chat.session && this.computerRoute === this.route ?
+      this.computerTurns.filter((item: RecentDesktopTurn) => now >= item.at && now < item.at + 600000) : [];
+    const previous = turns.length ? turns[turns.length - 1].value : undefined;
+    const earlier = turns.length > 1 ? turns.slice(0, -1).map((item: RecentDesktopTurn) => item.value) : undefined;
+    const options: DesktopOptions = {
+      previous, earlier,
+      review: (title: string, details: string, button: string, preview?: ClickPreview): Promise<boolean> =>
+        this.pcAsk(task, 1, title, details, button, '正在核实变更', Date.now() + 45000, preview)
+    };
+    const task: ScreenTask = new ScreenTask(this.provider, goal, create(signal), signal, options);
+    if (task.modelDriven) options.sharing = this.desktopSharing;
     this.pcTask = task;
     this.screenRequest = signal;
     this.windowSession = this.chat.session;
@@ -2218,7 +2272,7 @@ export class Workspace {
     this.windowPrompt = goal;
     this.observing = true;
     this.pcCompletion = '';
-    this.pcProgress = '等待本次任务授权';
+    this.pcProgress = task.modelDriven ? '正在理解任务' : '等待本次任务授权';
     this.chat.notice = '';
     const valid = (): boolean => this.pcTask === task && this.matchesWindow() && !signal.isCancelled();
     try {
@@ -2227,36 +2281,38 @@ export class Workspace {
           '试试「打开文件管理」或「分别查找活动时间和集合地点」。也可指定窗口标题和最多三步点击或滚动。';
         return;
       }
-      const details = task.centerApp ?
-        '从应用中心打开「' + task.centerApp + '」。只在本机比对当前页图标下的应用名称，可能将相似名称识别错。' +
-        (task.windowSearch ? '\n核对窗口后继续查找「' + task.windowSearch + '」。允许自动点击相关栏目和滚动。请先隐藏敏感信息。' +
+      if (!task.modelDriven) {
+        const details = task.centerApp ?
+          '从应用中心打开「' + task.centerApp + '」。只在本机比对当前页图标下的应用名称，可能将相似名称识别错。' +
+          (task.windowSearch ? '\n核对窗口后继续查找「' + task.windowSearch + '」。允许自动点击相关栏目和滚动。请先隐藏敏感信息。' +
+            '\n接收方　' + this.chat.model + ' · ' + this.destination +
+            '\n最多发送 16 张目标窗口和控件裁图，合计最多 8 步。' : '\n只点击应用中心和应用图标，画面留在本机。') +
+          '最长 2 分钟，可随时停止。' :
+          task.autoWindows ?
+          goal + '\n模型先看整个主屏，自行选择 ' + task.autoWindows.toString() + ' 个可见窗口，按目标进入目录、切换栏目或滚动。' +
+          '请先隐藏敏感内容。无需逐步确认，可随时停止。' +
           '\n接收方　' + this.chat.model + ' · ' + this.destination +
-          '\n最多发送 16 张目标窗口和控件裁图，合计最多 8 步。' : '\n只点击应用中心和应用图标，画面留在本机。') +
-        '最长 2 分钟，可随时停止。' :
-        task.autoWindows ?
-        goal + '\n模型先看整个主屏，自行选择 ' + task.autoWindows.toString() + ' 个可见窗口，按目标进入目录、切换栏目或滚动。' +
-        '请先隐藏敏感内容。无需逐步确认，可随时停止。' +
-        '\n接收方　' + this.chat.model + ' · ' + this.destination +
-        '\n主屏、窗口及控件裁图合计最多 16 张、8 步、2 分钟。对话只保存问题和文字结果。' :
-        task.windowSearch ?
-        '在「' + task.windowTitle + '」中查找「' + task.windowSearch + '」。将窗口与工作台并排，先隐藏敏感信息。' +
-        '\n模型可自动进入目录、点击相关栏目、展开内容、滚动和修正路线，无需逐步确认。请勿用于敏感页面。' +
-        '\n接收方　' + this.chat.model + ' · ' + this.destination +
-        '\n按需发送窗口及控件裁图，最多 16 张、8 步、2 分钟。图片不写入对话，可随时停止。' :
-        task.windowTitle ?
-        '将「' + task.windowTitle + '」与工作台并排，隐藏敏感内容。系统未返回标题时，先在本机确认窗口。' +
-        (task.windowImages ? '\n仅发送主屏上该窗口的完整可见画面，最多 ' + task.windowImages.toString() + ' 张，图片不写入对话。' +
-          '\n接收方　' + this.chat.model + ' · ' + this.destination : '\n本次只滚动，图像留在本机，不调用模型。') +
-        '\n共 ' + task.windowSteps.toString() + ' 步，每步先确认位置。最长 2 分钟。窗口权限可在系统设置中撤销。\n' + goal :
-        task.action ?
-        goal + '\n请将目标窗口和工作台并排。系统会申请窗口截图权限，用于本机核对。只发送主屏可见的目标工具栏，最多 2 张。请隐藏敏感标签，点击前核对标记。' +
-        '\n接收方　' + this.chat.model + ' · ' + this.destination + '\n窗口权限可在系统设置中撤销。本次任务最长 2 分钟。' :
-        goal + '\n' + (task.target ? '允许打开　' + task.target : '仅观察当前画面，不执行点击或输入') +
-        '\n接收方　' + this.chat.model + ' · ' + this.destination +
-        '\n请隐藏敏感内容。按需自动发送整个主屏及局部放大图，最多采集 5 帧，合计最多发送 8 张，最长 2 分钟。图片不写入对话，任务结束即停止。';
-      const allowed = await this.pcAsk(task, 0, task.centerApp ? (task.windowSearch ? '允许打开应用并查找？' : '允许打开应用？') : task.autoWindows ? '允许在主屏自动选择窗口？' : task.windowSearch ? '允许自动查找内容？' : '允许本次任务使用主屏？', details,
-        task.centerApp ? '授权打开应用' : task.windowSearch ? '授权自动查找' : '授权本次任务', '等待系统共享主屏', Date.now() + 60000);
-      if (!allowed || !valid()) return;
+          '\n主屏、窗口及控件裁图合计最多 16 张、8 步、2 分钟。对话只保存问题和文字结果。' :
+          task.windowSearch ?
+          '在「' + task.windowTitle + '」中查找「' + task.windowSearch + '」。将窗口与工作台并排，先隐藏敏感信息。' +
+          '\n模型可自动进入目录、点击相关栏目、展开内容、滚动和修正路线，无需逐步确认。请勿用于敏感页面。' +
+          '\n接收方　' + this.chat.model + ' · ' + this.destination +
+          '\n按需发送窗口及控件裁图，最多 16 张、8 步、2 分钟。图片不写入对话，可随时停止。' :
+          task.windowTitle ?
+          '将「' + task.windowTitle + '」与工作台并排，隐藏敏感内容。系统未返回标题时，先在本机确认窗口。' +
+          (task.windowImages ? '\n仅发送主屏上该窗口的完整可见画面，最多 ' + task.windowImages.toString() + ' 张，图片不写入对话。' +
+            '\n接收方　' + this.chat.model + ' · ' + this.destination : '\n本次只滚动，图像留在本机，不调用模型。') +
+          '\n共 ' + task.windowSteps.toString() + ' 步，每步先确认位置。最长 2 分钟。窗口权限可在系统设置中撤销。\n' + goal :
+          task.action ?
+          goal + '\n请将目标窗口和工作台并排。系统会申请窗口截图权限，用于本机核对。只发送主屏可见的目标工具栏，最多 2 张。请隐藏敏感标签，点击前核对标记。' +
+          '\n接收方　' + this.chat.model + ' · ' + this.destination + '\n窗口权限可在系统设置中撤销。本次任务最长 2 分钟。' :
+          goal + '\n' + (task.target ? '允许打开　' + task.target : '仅观察当前画面，不执行点击或输入') +
+          '\n接收方　' + this.chat.model + ' · ' + this.destination +
+          '\n请隐藏敏感内容。按需自动发送整个主屏及局部放大图，最多采集 5 帧，合计最多发送 8 张，最长 2 分钟。图片不写入对话，任务结束即停止。';
+        const allowed = await this.pcAsk(task, 0, task.centerApp ? (task.windowSearch ? '允许打开应用并查找？' : '允许打开应用？') : task.autoWindows ? '允许在主屏自动选择窗口？' : task.windowSearch ? '允许自动查找内容？' : '允许本次任务使用主屏？', details,
+          task.centerApp ? '授权打开应用' : task.windowSearch ? '授权自动查找' : '授权本次任务', '等待系统共享主屏', Date.now() + 60000);
+        if (!allowed || !valid()) return;
+      }
       const result = await task.run(valid, (label: string) => {
         if (valid()) this.pcProgress = label;
       }, (preview: ClickPreview): Promise<boolean> => this.pcAsk(task, preview.step ?? 1, preview.title ?? task.action,
@@ -2269,11 +2325,26 @@ export class Workspace {
         (task.windowImages ? '确认后仅按已授权的范围发图。' : '画面仅用于本机比对。'),
         '确认窗口', '正在核对窗口', Date.now() + 30000, undefined, image), !!task.windowSearch || !!task.centerApp);
       if (!valid()) return;
+      if (task.modelDriven) {
+        this.computerSession = this.chat.session;
+        this.computerRoute = this.route;
+        const text = result.text.trim();
+        this.computerTurns = turns.slice(-2);
+        if (text && text.length <= 1300 && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]|data:image|base64,/i.test(text)) {
+          this.computerTurns.push({ at: Date.now(), value: { goal, result: text } });
+        } else this.computerTurns = [];
+      }
       this.pcTask = undefined;
       this.discardWindow();
       await this.dispatch(true, undefined, result);
     } catch (error) {
-      if (this.pcTask === task) this.chat.notice = task.centerApp || task.windowTitle || task.autoWindows ?
+      if (this.pcTask === task) this.chat.notice = task.modelDriven ?
+        (task.dispatched ? '任务已停止，部分操作可能已执行。请先核对目标应用，避免重复提交。' :
+          (error as Error).message === 'No visible windows' ? '主屏未返回图像，也没有可完整读取的窗口。请将目标窗口与工作台并排。' :
+          (error as Error).message === 'Permission' ? '系统未授予本次操作所需的权限，任务已停止。' :
+          (error as Error).message === 'Agent format' ? '模型未返回可执行的步骤，请重试或更换模型。' :
+            '任务已停止，请检查系统授权、主屏共享和模型连接。') :
+        task.centerApp || task.windowTitle || task.autoWindows ?
         this.windowNotice(error as Error, task.dispatched) : task.action ?
         (task.dispatched ? '未能确认点击结果，请查看目标窗口。未自动重试。' :
           this.clickNotice(error as Error)) : task.dispatched ?
@@ -2475,7 +2546,9 @@ export class Workspace {
     this.guidePoint = undefined;
     this.guideRatio = 1;
     const task = this.pcTask;
-    if (task) this.chat.notice = '电脑操作已停止，请核对最后一步。';
+    if (task) {
+      this.chat.notice = '电脑操作已停止，请核对最后一步。';
+    }
     this.pcTask = undefined;
     this.pcProgress = '';
     this.pcReview = undefined;
@@ -2499,6 +2572,13 @@ export class Workspace {
   }
 
   private stopScreen(): void {
+    const grant = this.desktopSharing;
+    this.desktopSharing = undefined;
+    this.authorizingComputer = false;
+    this.shareSession = '';
+    this.shareRoute = '';
+    grant?.close();
+    this.computerTurns = [];
     this.pcCompletion = '';
     this.discardWindow();
     this.computer = false;
@@ -3790,7 +3870,7 @@ export class Workspace {
   }
 
   async send(confirmed: boolean = false): Promise<void> {
-    if (this.computer || this.observing || this.windowPreview) return;
+    if (this.authorizingComputer || this.computer || this.observing || this.windowPreview) return;
     await this.dispatch(confirmed);
   }
 

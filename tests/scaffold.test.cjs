@@ -151,6 +151,11 @@ test('API 24 系统智能体入口仅存在于独立宿主，普通工作台仍�
       usedScene:{abilities:[entry.mainElement],when:'inuse'}}]);
     assert.ok(read('entry/src/main/resources/base/element/string.json').string.some(row=>row.name==='pc_window_check'&&row.value.includes('滚动方向')));
     assert.ok(!entry.requestPermissions.some(row=>row.name==='ohos.permission.VISIBLE_WINDOW_INFO'));
+    for(const name of ['ohos.permission.READ_CALENDAR','ohos.permission.WRITE_CALENDAR']){
+      assert.deepEqual(entry.requestPermissions.filter(row=>row.name===name),
+        [{name,reason:'$string:pc_calendar',usedScene:{abilities:[entry.mainElement],when:'inuse'}}]);
+    }
+    assert.ok(read('entry/src/main/resources/base/element/string.json').string.some(row=>row.name==='pc_calendar'&&row.value.includes('日程')));
     const profile='entry/src/main/resources/base/profile/agent_config.json';
     const page=fs.readFileSync(path.join(dest,'entry/src/main/ets/view/EntryPage.ets'),'utf8');
     assert.equal(page.includes('AgentPanel({'),preset==='harness-agent');

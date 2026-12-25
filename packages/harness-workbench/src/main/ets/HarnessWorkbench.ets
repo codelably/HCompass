@@ -112,15 +112,21 @@ export struct HarnessWorkbench {
   @Param pcTarget: PcTaskTarget | undefined = undefined;
   @Monitor('page')
   leaveComputer(): void {
-    if (this.page !== 'chat' && this.desk.computer) this.desk.setComputer(false);
+    if (this.page !== 'chat' && (this.desk.computer || this.desk.authorizingComputer)) this.desk.setComputer(false);
+  }
+
+  private switchComputer(enabled: boolean): void {
+    if (enabled && (!this.desktop || !this.visiblePage || this.page !== 'chat')) return;
+    this.desk.setComputer(enabled, this.getUIContext().getHostContext() as common.UIAbilityContext);
   }
 
   private submitDraft(): void {
+    if (this.desk.authorizingComputer) return;
     this.view = 0;
     if (!this.desk.computer) { this.desk.send(); return; }
     if (!this.desktop || !this.visiblePage || this.page !== 'chat') return;
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.desk.runScreen((signal: RequestSignal) => screenHost(context, signal, this.getUIContext()));
+    this.desk.runScreen((signal: RequestSignal) => screenHost(context, signal, this.getUIContext(), 'model'));
   }
 
   @Monitor('pcTarget')
@@ -658,14 +664,14 @@ export struct HarnessWorkbench {
           HarnessComposer({ suggestions: this.suggestions(), pick: (item: string) => this.pick(item),
             showTools: !this.desk.computer, tools: () => this.openFiles(), state: this.desk.chat, showReferences: !this.desk.computer && !this.desk.selected && !this.desk.imageData,
             references: () => { this.page = 'references'; }, submit: () => this.submitDraft(),
-            cancel: () => this.desk.cancel(), models: () => { this.modelMenu = !this.modelMenu; } }).enabled(this.desk.ready)
+            cancel: () => this.desk.cancel(), models: () => { this.modelMenu = !this.modelMenu; } }).enabled(this.desk.ready && !this.desk.authorizingComputer)
           Row({ space: 6 }) {
             if (this.desktop && this.desk.ready && !this.desk.chat.running && !this.desk.selected && !this.desk.imageData) {
-              IBestSwitch({ value: this.desk.computer, switchSize: 19, disabled: !this.desk.screenAvailable,
-                activeColor: $r('app.color.wb_action'), onChange: (value: boolean | string | number) => { this.desk.setComputer(value === true); } })
+              IBestSwitch({ value: this.desk.computer, switchSize: 19, disabled: this.desk.authorizingComputer || !this.desk.screenAvailable,
+                activeColor: $r('app.color.wb_action'), onChange: (value: boolean | string | number) => { this.switchComputer(value === true); } })
                 .accessibilityText('电脑使用')
               Text('电脑使用').fontSize(13).fontColor($r('app.color.wb_text')).height(32)
-                .onClick(() => { if (this.desk.screenAvailable) this.desk.setComputer(!this.desk.computer); })
+                .onClick(() => { if (this.desk.screenAvailable && !this.desk.authorizingComputer) this.switchComputer(!this.desk.computer); })
               if (this.desk.computer && this.pcTarget) {
                 IBestButton({ text: '操作控件', buttonSize: 'small', plain: true, btnBorderRadius: 9,
                   color: $r('app.color.wb_action'), onBtnClick: () => {
@@ -673,7 +679,10 @@ export struct HarnessWorkbench {
                   } })
               }
             }
-            Text(this.desk.computer ? '主屏 · 按任务授权' : this.desktop && !this.desk.screenAvailable && this.desk.destination && !this.desk.imageData && !this.desk.selected ?
+            Text(this.desk.authorizingComputer ? '正在申请主屏共享…' :
+              this.desk.computer ? '主屏共享中 · 按需发送画面给 ' + this.desk.chat.model :
+                this.desktop && this.desk.screenAvailable && !this.desk.selected && !this.desk.imageData ?
+                  '开启即共享主屏 · 按需发图给当前模型' : this.desktop && !this.desk.screenAvailable && this.desk.destination && !this.desk.imageData && !this.desk.selected ?
               '需支持图片的模型' : this.desk.selected ? '点击 × 退出扩展' : this.enableDemo && !this.desk.destination ? '本地演示 · 不调用在线模型' : '在线模型 · 请核对生成的内容')
               .fontSize(12).fontColor($r('app.color.wb_muted')).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             if (!this.desk.computer && !this.desk.chat.running && this.desk.ready) {

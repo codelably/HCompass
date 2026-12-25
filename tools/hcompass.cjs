@@ -145,8 +145,9 @@ function init(destination, preset, bundle) {
           const labels = JSON.parse(read(file));
           const label = labels.string.find(row => row.name === key);
           if (label) label.value = 'Harness';
-          if (scope === 'entry/src/main') labels.string.push({ name: 'pc_window_check',
-            value: '在电脑使用中核对目标窗口、点击位置和滚动方向。' });
+          if (scope === 'entry/src/main') labels.string.push(
+            { name: 'pc_window_check', value: '在电脑使用中核对目标窗口、点击位置和滚动方向。' },
+            { name: 'pc_calendar', value: '按任务查询、创建、修改或取消本应用的日程，核对时间和提醒。' });
           json(file, labels);
         }
         const meta = manifest(dir);
@@ -157,6 +158,10 @@ function init(destination, preset, bundle) {
         const moduleFile = path.join(dir, 'src/main/module.json5');
         const config = JSON.parse(read(moduleFile));
         config.module.requestPermissions = [{ name: 'ohos.permission.INTERNET' }, { name: 'ohos.permission.PUBLISH_AGENT_REMINDER' },
+          { name: 'ohos.permission.READ_CALENDAR', reason: '$string:pc_calendar',
+            usedScene: { abilities: [ability], when: 'inuse' } },
+          { name: 'ohos.permission.WRITE_CALENDAR', reason: '$string:pc_calendar',
+            usedScene: { abilities: [ability], when: 'inuse' } },
           { name: 'ohos.permission.CUSTOM_SCREEN_CAPTURE', reason: '$string:pc_window_check',
             usedScene: { abilities: [ability], when: 'inuse' } }];
         if (agent) {
