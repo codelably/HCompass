@@ -7,7 +7,6 @@ import { NetworkResult } from "@core/network";
 import { User } from "@shared/types";
 import { IUserInfoRepository } from "@shared/contracts";
 import { UserInfoNetworkDataSource } from "./datasource/UserInfoNetworkDataSource";
-import { UserInfoNetworkDataSourceImpl } from "./datasource/UserInfoNetworkDataSourceImpl";
 
 /**
  * 用户信息仓库实现
@@ -21,10 +20,10 @@ export class UserInfoRepositoryImpl implements IUserInfoRepository {
 
   /**
    * 构造函数
-   * @param {UserInfoNetworkDataSource} networkDataSource - 可选的用户信息数据源实例
+   * @param {UserInfoNetworkDataSource} networkDataSource - 用户信息数据源实例
    */
-  constructor(networkDataSource?: UserInfoNetworkDataSource) {
-    this.networkDataSource = networkDataSource ?? new UserInfoNetworkDataSourceImpl();
+  constructor(networkDataSource: UserInfoNetworkDataSource) {
+    this.networkDataSource = networkDataSource;
   }
 
   /**

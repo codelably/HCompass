@@ -5,18 +5,24 @@
  */
 
 import { IDemoNavSvc, DemoRoutes } from '@shared/contracts';
-import { getContainer, CoreServiceKeys } from '@core/di';
+import { Container, CoreServiceKeys } from '@core/di';
 import { NavigationService } from '@core/navigation';
 import { DemoGoodsParam } from '../models/DemoNavParam';
 import { DemoNavResult } from '@shared/types';
 
 export class DemoNavSvcImpl implements IDemoNavSvc {
+  private readonly container: Container;
+
+  constructor(container: Container) {
+    this.container = container;
+  }
+
   /**
    * 跳转到 Network Demo 示例页
    * @returns {void} 无返回值
    */
   toNetworkDemo(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.NetworkDemo);
   }
 
@@ -25,7 +31,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {void} 无返回值
    */
   toNetworkListDemo(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.NetworkListDemo);
   }
 
@@ -34,7 +40,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {void} 无返回值
    */
   toDatabase(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.Database);
   }
 
@@ -43,7 +49,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {void} 无返回值
    */
   toLocalStorage(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.LocalStorage);
   }
 
@@ -52,7 +58,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {void} 无返回值
    */
   toStateManagement(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.StateManagement);
   }
 
@@ -61,7 +67,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {void} 无返回值
    */
   toNetworkRequest(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.NetworkRequest);
   }
 
@@ -73,7 +79,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    */
   toNavigationWithArgs(goodsId: number, goodsName: Resource): void {
     const params: DemoGoodsParam = { goodsId, goodsName };
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.NavigationWithArgs, params);
   }
 
@@ -82,8 +88,8 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {Promise<DemoResult | undefined>} 返回结果 Promise
    */
   toNavigationResult(): Promise<DemoNavResult | undefined> {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
-    return navigation!.navigateToForResult<DemoNavResult>(DemoRoutes.NavigationResult);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    return navigation?.navigateToForResult<DemoNavResult>(DemoRoutes.NavigationResult) ?? Promise.resolve(undefined);
   }
 
   /**
@@ -91,7 +97,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {void} 无返回值
    */
   toSafeAreaDemo(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.SafeAreaDemo);
   }
 
@@ -100,7 +106,7 @@ export class DemoNavSvcImpl implements IDemoNavSvc {
    * @returns {void} 无返回值
    */
   toScreenAdaptDemo(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(DemoRoutes.ScreenAdaptDemo);
   }
 }

@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { ColumnCenter } from "@core/designsystem";
 import { AppNavDestination } from "@core/components";
 import NavigationWithArgsViewModel from "../viewmodel/NavigationWithArgsViewModel";
@@ -12,7 +13,7 @@ export struct NavigationWithArgsPage {
    * 带参跳转示例页 ViewModel
    */
   @Local
-  private vm: NavigationWithArgsViewModel = new NavigationWithArgsViewModel();
+  private vm: NavigationWithArgsViewModel = new NavigationWithArgsViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
 
   /**
    * 构建带参跳转示例页

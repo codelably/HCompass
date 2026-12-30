@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestButton, IBestCell, IBestCellGroup, IBestField, IBestFieldValueType } from "@core/ibestui";
 import {
   ColumnBase, MediumPaddingVerticalScroll, P100, SpaceVerticalLarge
@@ -15,7 +16,7 @@ export struct LocalStoragePage {
    * 本地存储示例页 ViewModel
    */
   @Local
-  private vm: LocalStorageViewModel = new LocalStorageViewModel();
+  private vm: LocalStorageViewModel = new LocalStorageViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
 
   /**
    * 构建本地存储示例页

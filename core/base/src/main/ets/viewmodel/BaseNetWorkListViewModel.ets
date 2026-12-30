@@ -71,7 +71,7 @@ export abstract class BaseNetWorkListViewModel<T> extends BaseViewModel {
    * @returns {void} 无返回值
    */
   protected loadListData(): void {
-    RequestHelper.from<NetworkPageData<T>>(this.requestListData())
+    RequestHelper.fromResult<NetworkPageData<T>>(this.requestListData())
       .toast(this.showErrorToast)
       .execute()
       .then((data: NetworkPageData<T>): void => this.handleSuccess(data))

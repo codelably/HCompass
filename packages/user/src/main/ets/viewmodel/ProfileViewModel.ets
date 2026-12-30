@@ -1,5 +1,5 @@
 import { BaseViewModel } from "@core/base";
-import { CoreServiceKeys, getContainer } from "@core/di";
+import { CoreServiceKeys, Container } from "@core/di";
 import { NavigationService } from "@core/navigation";
 import { getUserState, UserState } from "@shared/state";
 
@@ -9,6 +9,13 @@ import { getUserState, UserState } from "@shared/state";
  */
 @ObservedV2
 export default class ProfileViewModel extends BaseViewModel {
+  private readonly container: Container;
+
+  constructor(container: Container) {
+    super();
+    this.container = container;
+  }
+
   /**
    * 全局用户状态
    */
@@ -47,7 +54,7 @@ export default class ProfileViewModel extends BaseViewModel {
    */
   logout(): void {
     this.userState.logout();
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateBack();
   }
 }

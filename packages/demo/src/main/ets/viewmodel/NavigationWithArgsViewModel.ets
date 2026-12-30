@@ -1,5 +1,5 @@
 import { BaseViewModel } from "@core/base";
-import { CoreServiceKeys, getContainer } from "@core/di";
+import { CoreServiceKeys, Container } from "@core/di";
 import { NavigationService } from "@core/navigation";
 import { DemoRoutes } from "@shared/contracts";
 import { DemoGoodsParam } from "../models/DemoNavParam";
@@ -10,8 +10,14 @@ import { DemoGoodsParam } from "../models/DemoNavParam";
  */
 @ObservedV2
 export default class NavigationWithArgsViewModel extends BaseViewModel {
+  constructor(container: Container) {
+    super();
+    this.routeParams = container.resolve<NavigationService>(CoreServiceKeys.NavigationService)
+      .getRouteParams<DemoGoodsParam>(DemoRoutes.NavigationWithArgs);
+  }
+
   /**
    * 获取路由参数
    */
-  routeParams: DemoGoodsParam|undefined = getContainer().resolve<NavigationService>(CoreServiceKeys.NavigationService).getRouteParams<DemoGoodsParam>(DemoRoutes.NavigationWithArgs);
+  readonly routeParams: DemoGoodsParam | undefined;
 }

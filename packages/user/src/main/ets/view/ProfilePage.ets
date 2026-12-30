@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestButton, IBestCell, IBestCellGroup } from "@core/ibestui";
 import { ColumnBase, MediumPaddingVerticalScroll, P100, SpaceVerticalLarge } from "@core/designsystem";
 import { AppNavDestination } from "@core/components";
@@ -13,7 +14,7 @@ export struct ProfilePage {
    * 个人中心 ViewModel
    */
   @Local
-  private vm: ProfileViewModel = new ProfileViewModel();
+  private vm: ProfileViewModel = new ProfileViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
 
   /**
    * 构建个人中心页面

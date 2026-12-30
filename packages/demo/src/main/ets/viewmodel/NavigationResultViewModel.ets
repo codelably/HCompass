@@ -1,5 +1,5 @@
 import { BaseViewModel } from "@core/base";
-import { CoreServiceKeys, getContainer } from "@core/di";
+import { CoreServiceKeys, Container } from "@core/di";
 import { NavigationService } from "@core/navigation";
 import { DemoNavResult } from "@shared/types";
 
@@ -9,6 +9,13 @@ import { DemoNavResult } from "@shared/types";
  */
 @ObservedV2
 export default class NavigationResultViewModel extends BaseViewModel {
+  private readonly container: Container;
+
+  constructor(container: Container) {
+    super();
+    this.container = container;
+  }
+
   /**
    * 标题输入值
    */
@@ -47,7 +54,7 @@ export default class NavigationResultViewModel extends BaseViewModel {
       title: this.titleInput.trim(),
       description: this.descInput.trim()
     };
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateBackWithResult(result);
   }
 }

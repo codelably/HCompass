@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestCell, IBestCellGroup } from "@core/ibestui";
 import { MediumPaddingVerticalScroll, P80 } from "@core/designsystem";
 import { getWindowSafeAreaState, WindowSafeAreaState } from "@core/layoutstate";
@@ -15,7 +16,7 @@ export struct ExpandPage {
    * 扩展页面 ViewModel
    */
   @Local
-  private vm: ExpandViewModel = new ExpandViewModel();
+  private vm: ExpandViewModel = new ExpandViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
   /**
    * 窗口安全区状态
    */

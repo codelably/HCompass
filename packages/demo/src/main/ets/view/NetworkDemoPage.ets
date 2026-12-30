@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { ColumnCenter } from "@core/designsystem";
 import { AppNavDestination, BaseNetWorkView } from "@core/components";
 import NetworkDemoViewModel from "../viewmodel/NetworkDemoViewModel";
@@ -12,7 +13,7 @@ export struct NetworkDemoPage {
    * Network Demo 示例页 ViewModel
    */
   @Local
-  private vm: NetworkDemoViewModel = new NetworkDemoViewModel();
+  private vm: NetworkDemoViewModel = new NetworkDemoViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
 
   /**
    * 构建 Network Demo 示例页

@@ -4,8 +4,7 @@ import { Auth, PasswordLoginRequest } from "@shared/types";
 import { RequestHelper } from "@core/network";
 import { getUserState, UserState } from "@shared/state";
 import { ToastUtils } from "@core/util";
-import { CoreServiceKeys, getContainer } from "@core/di";
-import { AuthRepositoryImpl } from "../services/AuthRepositoryImpl";
+import { CoreServiceKeys, Container } from "@core/di";
 import { NavigationService } from "@core/navigation";
 
 /**
@@ -14,6 +13,14 @@ import { NavigationService } from "@core/navigation";
  */
 @ObservedV2
 export default class LoginViewModel extends BaseViewModel {
+  private readonly container: Container;
+
+  constructor(container: Container) {
+    super();
+    this.container = container;
+    this.authRepository = container.resolve<IAuthRepository>(AUTH_REPOSITORY_KEY);
+  }
+
   /**
    * 全局用户状态
    */
@@ -21,7 +28,7 @@ export default class LoginViewModel extends BaseViewModel {
   /**
    * 认证仓库
    */
-  private readonly authRepository: IAuthRepository = getContainer().resolve<IAuthRepository>(AUTH_REPOSITORY_KEY, () => new AuthRepositoryImpl());
+  private readonly authRepository: IAuthRepository;
   /**
    * 登录按钮加载状态
    */
@@ -56,9 +63,9 @@ export default class LoginViewModel extends BaseViewModel {
    */
   private async onLoginSuccess(authData: Auth) {
     this.userState.updateAuth(authData);
-    this.userState.refreshUserInfo();
+    this.userState.refreshUserInfo(this.container);
     ToastUtils.showSuccess($r("app.string.login_success"));
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateBack();
   }
 }

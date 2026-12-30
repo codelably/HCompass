@@ -2,7 +2,6 @@ import { NetworkPageData, NetworkResult } from "@core/network";
 import { Goods } from "@shared/types";
 import { GoodsSearchRequest } from "../models/GoodsSearchRequest";
 import { GoodsNetworkDataSource } from "./datasource/GoodsNetworkDataSource";
-import { GoodsNetworkDataSourceImpl } from "./datasource/GoodsNetworkDataSourceImpl";
 import { IGoodsRepository } from "./IGoodsRepository";
 
 /**
@@ -17,10 +16,10 @@ export class GoodsRepositoryImpl implements IGoodsRepository {
 
   /**
    * 构造函数
-   * @param networkDataSource 可选的商品网络数据源实例
+   * @param networkDataSource 商品网络数据源实例
    */
-  constructor(networkDataSource?: GoodsNetworkDataSource) {
-    this.networkDataSource = networkDataSource ?? new GoodsNetworkDataSourceImpl();
+  constructor(networkDataSource: GoodsNetworkDataSource) {
+    this.networkDataSource = networkDataSource;
   }
 
   /**

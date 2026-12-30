@@ -62,6 +62,12 @@ export interface ModuleContext {
 
   /** 异步回调提交结果前检查宿主是否仍有效。 */
   isActive?: () => boolean;
+
+  /** 立即发出取消信号。回调应同步中止在途工作。 */
+  onCancel?: (cancel: () => void) => void;
+
+  /** 逆序等待已登记的清理任务。请提前捕获所需资源。 */
+  defer?: (cleanup: () => void | Promise<void>) => void;
 }
 
 /**

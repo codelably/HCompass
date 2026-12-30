@@ -2,7 +2,6 @@ import { UIAbility } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { Container } from '@core/di';
 import { FeatureModule, ModuleHost } from '@core/module';
-import { hosts } from '../HostStore';
 
 class HomeModule implements FeatureModule {
   readonly moduleId: string = 'home';
@@ -18,7 +17,7 @@ export default class __ABILITY__ extends UIAbility {
   private initialized: Promise<boolean> = Promise.resolve(false);
 
   onCreate(): void {
-    hosts.set(this.context, this.host);
+    this.host.attach(this.context);
     this.host.bindNavigation(new NavPathStack());
     this.initialized = this.start();
   }
@@ -44,7 +43,6 @@ export default class __ABILITY__ extends UIAbility {
 
   onDestroy(): void {
     this.closed = true;
-    hosts.delete(this.context);
     this.host.destroy();
   }
 }

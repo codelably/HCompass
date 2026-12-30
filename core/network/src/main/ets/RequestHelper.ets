@@ -26,7 +26,7 @@ export class RequestHelper<T> {
   /**
    * 响应解析器
    */
-  private parser: ResponseParser<T>;
+  private parser?: ResponseParser<T>;
 
   /**
    * 是否已经是 NetworkResult
@@ -77,7 +77,7 @@ export class RequestHelper<T> {
    */
   private constructor(promise: Promise<Unknown>, parser?: ResponseParser<T>, isNetworkResult: boolean = false) {
     this.source = promise;
-    this.parser = parser ?? this.createDefaultParser();
+    this.parser = isNetworkResult ? undefined : parser ?? this.createDefaultParser();
     this.isNetworkResult = isNetworkResult;
   }
 

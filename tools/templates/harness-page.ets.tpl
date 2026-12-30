@@ -1,9 +1,7 @@
-import { common } from '@kit.AbilityKit';
 import { CoreServiceKeys } from '@core/di';
 import { ModuleHost } from '@core/module';
 import { NavigationService } from '@core/navigation';
 import { HarnessWorkbench } from '@package/harness-workbench';
-import { hosts } from '../HostStore';
 
 @Entry
 @ComponentV2
@@ -15,7 +13,7 @@ struct EntryPage {
   private bindBack: (handler: () => boolean) => void = (handler: () => boolean) => { this.back = handler; };
   onBackPress(): boolean { return this.stack.size() === 0 && this.back(); }
   aboutToAppear(): void {
-    this.host = hosts.get(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    this.host = ModuleHost.find(this.getUIContext().getHostContext());
     this.stack = this.host?.container.resolve<NavigationService>(CoreServiceKeys.NavigationService)
       .getPathStack() ?? this.stack;
   }

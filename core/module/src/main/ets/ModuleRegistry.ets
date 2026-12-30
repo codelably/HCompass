@@ -21,9 +21,17 @@ export interface ModuleDiagnostic {
   error?: string;
 }
 
+export interface ModuleCleanupIssue {
+  moduleId: string;
+  phase: string;
+  error: string;
+}
+
 interface ModuleInfo {
   module: FeatureModule;
   status: ModuleDiagnostic;
+  cancel: Array<() => void>;
+  cleanup: Array<() => void | Promise<void>>;
 }
 
 export interface ModuleRegistryConfig {
@@ -31,6 +39,8 @@ export interface ModuleRegistryConfig {
   routeRegistry?: RouteRegistry;
   enableLog?: boolean;
   strict?: boolean;
+  /** 由拥有容器和路由的宿主提供。独立注册器不释放外部资源。 */
+  onRelease?: () => void;
 }
 
 export class ModuleRegistry {
@@ -42,6 +52,9 @@ export class ModuleRegistry {
   private strict: boolean;
   private task?: Promise<void>;
   private closed: boolean = false;
+  private onRelease?: () => void;
+  private closing?: Promise<ModuleCleanupIssue[]>;
+  private issues: ModuleCleanupIssue[] = [];
   private bootstrapped: boolean = false;
 
   constructor(config?: ModuleRegistryConfig) {
@@ -49,6 +62,7 @@ export class ModuleRegistry {
     this.routes = config?.routeRegistry ?? new DefaultRouteRegistry();
     this.enableLog = config?.enableLog !== false;
     this.strict = config?.strict ?? false;
+    this.onRelease = config?.onRelease;
   }
 
   register(module: FeatureModule): void {
@@ -65,7 +79,7 @@ export class ModuleRegistry {
     const status: ModuleDiagnostic = {
       moduleId: module.moduleId, state: ModuleState.REGISTERED, phase: 'register', elapsedMs: 0
     };
-    this.modules.set(module.moduleId, { module, status });
+    this.modules.set(module.moduleId, { module, status, cancel: [], cleanup: [] });
   }
 
   registerAll(modules: FeatureModule[]): void {
@@ -157,7 +171,15 @@ export class ModuleRegistry {
         status.phase = 'onInit';
         const context: ModuleContext = {
           container: this.container, routeRegistry: this.routes, navigationService: navigation,
-          isActive: (): boolean => !this.closed && this.started.includes(info)
+          isActive: (): boolean => !this.closed && !this.closing,
+          onCancel: (cancel: () => void): void => {
+            this.checkActive();
+            info.cancel.push(cancel);
+          },
+          defer: (cleanup: () => void | Promise<void>): void => {
+            this.checkActive();
+            info.cleanup.push(cleanup);
+          }
         };
         await module.onInit(context);
         this.checkActive();
@@ -175,7 +197,7 @@ export class ModuleRegistry {
   }
 
   private checkActive(): void {
-    if (this.closed) {
+    if (this.closed || this.closing) {
       throw new Error('ModuleRegistry destroyed');
     }
   }
@@ -224,21 +246,69 @@ export class ModuleRegistry {
     return this.bootstrapped;
   }
 
-  private release(): void {
-    while (this.started.length > 0) {
-      const info = this.started.pop();
-      try {
-        info?.module.onDestroy?.();
-      } catch (e) {
-        Logger.error('Failed to destroy ' + info?.status.moduleId, TAG);
+  private record(moduleId: string, phase: string, error: Error): void {
+    this.issues.push({ moduleId, phase, error: error instanceof Error ? error.message : String(error) });
+    Logger.error(moduleId + ' [' + phase + '] cleanup failed', TAG);
+  }
+
+  private async drain(order: ModuleInfo[]): Promise<ModuleCleanupIssue[]> {
+    for (const info of order) {
+      while (info.cleanup.length > 0) {
+        const cleanup = info.cleanup.pop();
+        try {
+          if (cleanup) await cleanup();
+        } catch (error) {
+          this.record(info.status.moduleId, 'defer', error as Error);
+        }
       }
     }
+    return this.issues.slice();
+  }
+
+  private release(): Promise<ModuleCleanupIssue[]> {
+    if (this.closing) {
+      return this.closing;
+    }
+    this.bootstrapped = false;
+    const order = this.started.reverse();
+    this.started = [];
+    // 先发布唯一的关闭任务，防止钩子重入。启动失败也要清理，不能在 start 内等待自身。
+    const drain = (): Promise<ModuleCleanupIssue[]> => this.drain(order);
+    this.closing = (this.task ?? Promise.resolve()).then(drain, drain);
+    for (const info of order) {
+      while (info.cancel.length > 0) {
+        const cancel = info.cancel.pop();
+        try {
+          if (cancel) cancel();
+        } catch (error) {
+          this.record(info.status.moduleId, 'onCancel', error as Error);
+        }
+      }
+    }
+    // 兼容既有同步销毁语义，此时 onDestroy 仍可访问入口服务。
+    for (const info of order) {
+      try {
+        info.module.onDestroy?.();
+      } catch (error) {
+        this.record(info.status.moduleId, 'onDestroy', error as Error);
+      }
+    }
+    try {
+      this.onRelease?.();
+    } catch (error) {
+      this.record('<host>', 'onRelease', error as Error);
+    }
+    return this.closing;
+  }
+
+  close(): Promise<ModuleCleanupIssue[]> {
+    this.closed = true;
+    const task = this.release();
+    this.modules.clear();
+    return task;
   }
 
   destroy(): void {
-    this.closed = true;
-    this.bootstrapped = false;
-    this.release();
-    this.modules.clear();
+    this.close();
   }
 }

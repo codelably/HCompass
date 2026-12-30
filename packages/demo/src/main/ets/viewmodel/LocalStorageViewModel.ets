@@ -1,7 +1,6 @@
 import { BaseViewModel } from "@core/base";
-import { getContainer } from "@core/di";
+import { Container } from "@core/di";
 import { ACCOUNT_STORE_REPOSITORY_KEY, IAccountStoreRepository } from "@shared/contracts";
-import { AccountStoreRepositoryImpl } from "../services/AccountStoreRepositoryImpl";
 
 /**
  * @file 本地存储示例页 ViewModel
@@ -9,6 +8,11 @@ import { AccountStoreRepositoryImpl } from "../services/AccountStoreRepositoryIm
  */
 @ObservedV2
 export default class LocalStorageViewModel extends BaseViewModel {
+  constructor(container: Container) {
+    super();
+    this.repository = container.resolve<IAccountStoreRepository>(ACCOUNT_STORE_REPOSITORY_KEY);
+  }
+
   /**
    * 账号输入
    */
@@ -22,7 +26,7 @@ export default class LocalStorageViewModel extends BaseViewModel {
   /**
    * 本地存储仓库
    */
-  private repository: IAccountStoreRepository = getContainer().resolve<IAccountStoreRepository>(ACCOUNT_STORE_REPOSITORY_KEY, () => new AccountStoreRepositoryImpl());
+  private readonly repository: IAccountStoreRepository;
 
   /**
    * 更新账号输入

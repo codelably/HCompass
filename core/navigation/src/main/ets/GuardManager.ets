@@ -18,6 +18,7 @@ export class GuardManager {
    * 已注册的守卫列表
    */
   private guards: RouteGuard[] = [];
+  private disposed: boolean = false;
 
   /**
    * 是否启用日志
@@ -37,6 +38,7 @@ export class GuardManager {
    * @param guard 守卫实例
    */
   register(guard: RouteGuard): void {
+    if (this.disposed) throw new Error('GuardManager disposed');
     // 按优先级排序插入
     const priority = guard.priority ?? 100;
     let insertIndex = this.guards.findIndex(g => (g.priority ?? 100) > priority);
@@ -84,11 +86,13 @@ export class GuardManager {
    * @returns 守卫执行结果
    */
   async runGuards(context: RouteContext): Promise<GuardResult> {
+    if (this.disposed) return { canActivate: false };
     this.log(`Running guards for route: ${context.targetRoute}`);
 
     for (const guard of this.guards) {
       try {
         const result = await this.executeGuard(guard, context);
+        if (this.disposed) return { canActivate: false };
 
         if (!result.canActivate) {
           this.log(`Guard "${guard.name ?? 'unnamed'}" rejected navigation to ${context.targetRoute}`);
@@ -135,6 +139,12 @@ export class GuardManager {
   clear(): void {
     this.guards = [];
     this.log('All guards cleared');
+  }
+
+  /** 宿主关闭后，正在等待的守卫也不再触发拒绝回调。 */
+  dispose(): void {
+    this.disposed = true;
+    this.clear();
   }
 
   /**

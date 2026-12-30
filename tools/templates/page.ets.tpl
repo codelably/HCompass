@@ -2,7 +2,6 @@ import { common } from '@kit.AbilityKit';
 import { CoreServiceKeys } from '@core/di';
 import { NavigationService } from '@core/navigation';
 import { ModuleHost } from '@core/module';
-import { hosts } from '../HostStore';
 
 @Entry
 @ComponentV2
@@ -13,7 +12,7 @@ struct EntryPage {
 
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.host = hosts.get(context);
+    this.host = ModuleHost.find(context);
     if (this.host?.registry.isBootstrapped()) {
       this.title = this.host.container.resolve<string>('home.title');
       this.stack = this.host.container.resolve<NavigationService>(CoreServiceKeys.NavigationService)

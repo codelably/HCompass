@@ -39,12 +39,13 @@ export class NavigationService {
   /**
    * 导航栈
    */
-  private stack: NavPathStack = new NavPathStack();
+  private stack: NavPathStack | null;
 
   /**
    * 守卫管理器
    */
   private guardManager: GuardManager;
+  private pendingResults: Set<() => void> = new Set();
 
   /**
    * 当前路由名称
@@ -81,6 +82,14 @@ export class NavigationService {
    */
   registerGuard(guard: RouteGuard): void {
     this.guardManager.register(guard);
+  }
+
+  /** 销毁后停止接收导航请求，已等待的守卫也不能再提交跳转。 */
+  dispose(): void {
+    this.stack = null;
+    this.guardManager.dispose();
+    this.pendingResults.forEach((cancel: () => void) => cancel());
+    this.pendingResults.clear();
   }
 
   clearGuards(): void {
@@ -128,6 +137,7 @@ export class NavigationService {
     // 执行守卫检查（除非跳过）
     if (!options?.skipGuards) {
       const guardResult: GuardResult = await this.guardManager.runGuards(context);
+      if (!this.stack) return false;
 
       if (!guardResult.canActivate) {
         // 如果有重定向路由，执行重定向
@@ -239,6 +249,7 @@ export class NavigationService {
     // 执行守卫检查
     if (!options?.skipGuards) {
       const guardResult = await this.guardManager.runGuards(context);
+      if (!this.stack) return false;
 
       if (!guardResult.canActivate) {
         if (guardResult.redirectTo) {
@@ -251,11 +262,14 @@ export class NavigationService {
     try {
       const safeParam: Object | undefined = params as Object | undefined;
       if (onPop) {
-        await this.stack.pushDestinationByName(name, safeParam, onPop);
+        await this.stack.pushDestinationByName(name, safeParam, (info: PopInfo) => {
+          if (this.stack) onPop(info);
+        });
       } else {
         await this.stack.pushDestinationByName(name, safeParam);
       }
 
+      if (!this.stack) return false;
       this.currentRoute = name;
       return true;
     } catch (err) {
@@ -273,9 +287,17 @@ export class NavigationService {
    */
   async navigateToForResult<T>(name: string, params?: object, options?: NavigateOptions): Promise<T | undefined> {
     return new Promise<T | undefined>((resolve) => {
+      const cancel = (): void => {
+        this.pendingResults.delete(cancel);
+        resolve(undefined);
+      };
+      this.pendingResults.add(cancel);
       this.navigateToWithResult(name, params, (info: PopInfo) => {
+        this.pendingResults.delete(cancel);
         resolve(info?.result as T);
-      }, options);
+      }, options).then((opened: boolean) => {
+        if (!opened) cancel();
+      }, cancel);
     });
   }
 
@@ -301,6 +323,7 @@ export class NavigationService {
    * @returns 导航栈
    */
   getStack(): NavPathStack {
+    if (!this.stack) throw new Error('NavigationService disposed');
     return this.stack;
   }
 

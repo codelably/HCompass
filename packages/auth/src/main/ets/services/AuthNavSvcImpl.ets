@@ -5,12 +5,18 @@
  */
 
 import { IAuthNavSvc, AuthRoutes } from '@shared/contracts';
-import { getContainer, CoreServiceKeys } from '@core/di';
+import { Container, CoreServiceKeys } from '@core/di';
 import { NavigationService } from '@core/navigation';
 
 export class AuthNavSvcImpl implements IAuthNavSvc {
+  private readonly container: Container;
+
+  constructor(container: Container) {
+    this.container = container;
+  }
+
   toLogin(): void {
-    const navigation = getContainer().tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    const navigation = this.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
     navigation?.navigateTo(AuthRoutes.Login);
   }
   toSmsLogin(): void {}

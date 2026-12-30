@@ -23,6 +23,7 @@ export class ServiceContainer implements Container {
    */
   private parent?: ServiceContainer;
   private strict: boolean;
+  private disposed: boolean = false;
 
   /**
    * 构造函数
@@ -41,6 +42,9 @@ export class ServiceContainer implements Container {
    * @param options 注册选项
    */
   register<T>(key: ServiceKey, factory: ServiceFactory<T>, options?: ServiceOptions): void {
+    if (this.disposed) {
+      throw new Error('ServiceContainer disposed');
+    }
     if (this.strict && this.services.has(key)) {
       throw new Error(`Duplicate service: ${String(key)}`);
     }
@@ -145,6 +149,13 @@ export class ServiceContainer implements Container {
    */
   clear(): void {
     this.services.clear();
+  }
+
+  /** 宿主退出后，拒绝异步回调重新写入服务。clear 仍可用于可复用容器。 */
+  dispose(): void {
+    this.disposed = true;
+    this.clear();
+    this.parent = undefined;
   }
 
   /**

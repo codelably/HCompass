@@ -1,5 +1,5 @@
 import { BaseViewModel } from "@core/base";
-import { getContainer } from "@core/di";
+import { Container } from "@core/di";
 import { IDemoNavSvc, IUserNavSvc, USER_NAV_SVC_KEY, DEMO_NAV_SVC_KEY } from "@shared/contracts";
 import { DemoNavResult } from "@shared/types";
 import { NavigationCardItem } from "../models/NavigationCardItem";
@@ -33,7 +33,7 @@ export default class NavigationViewModel extends BaseViewModel {
       title: $r("app.string.main_navigation_with_args_title"),
       description: $r("app.string.main_navigation_with_args_desc"),
       onClick: () => {
-        const DemoNavigator = getContainer().tryResolve<IDemoNavSvc>(DEMO_NAV_SVC_KEY);
+        const DemoNavigator = this.container.tryResolve<IDemoNavSvc>(DEMO_NAV_SVC_KEY);
         DemoNavigator?.toNavigationWithArgs(10001, $r("app.string.main_navigation_goods_name"));
       }
     },
@@ -48,22 +48,30 @@ export default class NavigationViewModel extends BaseViewModel {
       title: $r("app.string.main_navigation_intercept_title"),
       description: $r("app.string.main_navigation_intercept_desc"),
       onClick: () => {
-        const UserNavigator = getContainer().tryResolve<IUserNavSvc>(USER_NAV_SVC_KEY);
+        const UserNavigator = this.container.tryResolve<IUserNavSvc>(USER_NAV_SVC_KEY);
         UserNavigator?.toProfile();
       }
     }
   ];
 
   @Trace
-  readonly cards: NavigationCardItem[] = getContainer().has(DEMO_NAV_SVC_KEY) ?
-    this.demoCards.concat(this.baseCards) : this.baseCards;
+  readonly cards: NavigationCardItem[];
+
+  private readonly container: Container;
+
+  constructor(container: Container) {
+    super();
+    this.container = container;
+    this.cards = container.has(DEMO_NAV_SVC_KEY) ?
+      this.demoCards.concat(this.baseCards) : this.baseCards;
+  }
 
   /**
    * 发起结果回传跳转
    * @returns {void} 无返回值
    */
   requestNavigationResult(): void {
-    const DemoNavigator = getContainer().tryResolve<IDemoNavSvc>(DEMO_NAV_SVC_KEY);
+    const DemoNavigator = this.container.tryResolve<IDemoNavSvc>(DEMO_NAV_SVC_KEY);
     DemoNavigator?.toNavigationResult()
       .then((result?: DemoNavResult): void => {
         const title: string = result?.title?.trim() ?? "";

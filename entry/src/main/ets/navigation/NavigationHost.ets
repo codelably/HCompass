@@ -1,11 +1,10 @@
-import { CoreServiceKeys, getContainer } from '@core/di';
-import { getModuleRegistry, ModuleRegistry } from '@core/module';
+import { CoreServiceKeys } from '@core/di';
+import { ModuleHost, ModuleRegistry } from '@core/module';
 import { NAV_PATH_STACK_KEY, NavigationService } from '@core/navigation';
-import { NetworkConfig } from "@core/network";
 import { MainPage, HdsMainPage } from '@package/main';
 
 /**
- * @file 挂载全局导航栈
+ * @file 挂载当前入口导航栈
  * @description 应用根导航容器，集成新框架导航服务
  * @author Joker.X
  */
@@ -14,7 +13,7 @@ export struct NavigationHost {
   /**
    * 导航栈
    */
-  private registry: ModuleRegistry = getModuleRegistry();
+  private registry?: ModuleRegistry;
   @Provider(NAV_PATH_STACK_KEY)
   navPathStack: NavPathStack = new NavPathStack();
   @Param isHds: boolean = false;
@@ -24,21 +23,21 @@ export struct NavigationHost {
 
   aboutToAppear(): void {
     this.visibleHost = true;
-    const container = getContainer();
-    const existing = container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
-    if (existing) {
-      this.navPathStack = existing.getPathStack() ?? this.navPathStack;
-    } else {
-      const config = container.tryResolve<NetworkConfig>(CoreServiceKeys.ConfigManager);
-      const navigation = new NavigationService(this.navPathStack, config?.enableLog ?? false);
-      container.register<NavigationService>(CoreServiceKeys.NavigationService, () => navigation);
+    const host = ModuleHost.find(this.getUIContext().getHostContext());
+    if (!host) {
+      this.failed = true;
+      return;
     }
-    this.registry.bootstrap().then(() => {
-      if (this.visibleHost && this.registry.isBootstrapped()) {
+    const registry = host.registry;
+    this.registry = registry;
+    const navigation = host.container.tryResolve<NavigationService>(CoreServiceKeys.NavigationService);
+    this.navPathStack = navigation?.getPathStack() ?? this.navPathStack;
+    registry.bootstrap().then(() => {
+      if (this.visibleHost && this.registry === registry && registry.isBootstrapped()) {
         this.ready = true;
       }
     }).catch(() => {
-      if (this.visibleHost) {
+      if (this.visibleHost && this.registry === registry) {
         this.failed = true;
       }
     });
@@ -55,8 +54,8 @@ export struct NavigationHost {
    */
   @Builder
   PagesMap(name: string) {
-    if (this.registry.routes.getBuilder(name) !== undefined) {
-      (this.registry.routes.getBuilder(name) as WrappedBuilder<[]>).builder();
+    if (this.registry?.routes.getBuilder(name) !== undefined) {
+      (this.registry?.routes.getBuilder(name) as WrappedBuilder<[]>).builder();
     }
   }
 

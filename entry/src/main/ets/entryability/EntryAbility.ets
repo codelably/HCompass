@@ -2,11 +2,11 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import common from "@ohos.app.ability.common";
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
-import { setContainer, getContainer, resetContainer, CoreServiceKeys } from "@core/di";
+import { CoreServiceKeys } from "@core/di";
 import { ContextUtil } from '@core/util';
 import { IBestUIInitializer } from "@core/ibestui";
 import { AxiosHttpClient, NetworkConfig } from "@core/network";
-import { setModuleRegistry, destroyModules, ModuleHost } from '@core/module';
+import { ModuleHost } from '@core/module';
 import { IBestORMInit } from '@core/database';
 import { LogInterceptor, AuthInterceptor } from './AppInterceptors';
 
@@ -40,8 +40,6 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
-    setContainer(this.host.container);
-    setModuleRegistry(this.host.registry);
     this.InitializerFramework(this.context);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
@@ -63,13 +61,9 @@ export default class EntryAbility extends UIAbility {
    * 释放应用上下文、注销路由
    */
   onDestroy(): void {
-    // 只清理本入口仍持有的全局引用
+    // 释放本入口绑定的资源
     try {
       this.host.destroy();
-      destroyModules(this.host.registry);
-      if (getContainer() === this.host.container) {
-        resetContainer();
-      }
     } catch (err) {
       hilog.error(DOMAIN, 'testTag', 'Failed to destroy modules. Cause: %{public}s', JSON.stringify(err));
     }
@@ -107,6 +101,7 @@ export default class EntryAbility extends UIAbility {
   InitializerFramework(context: common.UIAbilityContext) {
     try {
       // 初始化上下文工具
+      this.host.attach(context);
       ContextUtil.init(context);
 
       // 初始化数据库
@@ -142,6 +137,7 @@ export default class EntryAbility extends UIAbility {
       })
 
       // 获取模块注册器
+      this.host.bindNavigation(new NavPathStack(), NetConf.enableLog);
       const module = this.host.registry;
 
       // 注册模块

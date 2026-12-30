@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestButton, IBestCellGroup, IBestField, IBestFieldValueType } from "@core/ibestui";
 import { ColumnBase, MediumPaddingVerticalScroll, P100, RowStartCenter, SpaceVerticalMedium } from "@core/designsystem";
 import { AppNavDestination } from "@core/components";
@@ -13,7 +14,7 @@ export struct NavigationResultPage {
    * 结果回传示例页 ViewModel
    */
   @Local
-  private vm: NavigationResultViewModel = new NavigationResultViewModel();
+  private vm: NavigationResultViewModel = new NavigationResultViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
 
   /**
    * 构建结果回传示例页

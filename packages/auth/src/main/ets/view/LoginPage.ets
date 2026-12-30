@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestButton } from "@core/ibestui";
 import { ColumnBase, MediumPaddingVerticalScroll, P100 } from "@core/designsystem";
 import { AppNavDestination } from "@core/components";
@@ -13,7 +14,7 @@ export struct LoginPage {
    * 登录页 ViewModel
    */
   @Local
-  private vm: LoginViewModel = new LoginViewModel();
+  private vm: LoginViewModel = new LoginViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
 
   /**
    * 构建登录页

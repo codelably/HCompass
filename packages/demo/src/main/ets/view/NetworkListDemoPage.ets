@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestCard, IBestCell } from "@core/ibestui";
 import { P100 } from "@core/designsystem";
 import { AppNavDestination, BaseNetWorkListView, RefreshLayout } from "@core/components";
@@ -14,7 +15,7 @@ export struct NetworkListDemoPage {
    * Network List Demo 示例页 ViewModel
    */
   @Local
-  private vm: NetworkListDemoViewModel = new NetworkListDemoViewModel();
+  private vm: NetworkListDemoViewModel = new NetworkListDemoViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
   /**
    * 列表滚动控制器
    */

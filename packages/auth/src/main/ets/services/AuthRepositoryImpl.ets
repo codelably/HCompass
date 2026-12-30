@@ -7,7 +7,6 @@ import { NetworkResult } from "@core/network";
 import { Auth, PasswordLoginRequest } from "@shared/types";
 import { IAuthRepository } from "@shared/contracts";
 import { AuthNetworkDataSource } from "./datasource/AuthNetworkDataSource";
-import { AuthNetworkDataSourceImpl } from "./datasource/AuthNetworkDataSourceImpl";
 
 /**
  * 认证仓库实现类
@@ -21,10 +20,10 @@ export class AuthRepositoryImpl implements IAuthRepository {
 
   /**
    * 构造函数
-   * @param networkDataSource 可选的认证网络数据源实例
+   * @param networkDataSource 认证网络数据源实例
    */
-  constructor(networkDataSource?: AuthNetworkDataSource) {
-    this.networkDataSource = networkDataSource ?? new AuthNetworkDataSourceImpl();
+  constructor(networkDataSource: AuthNetworkDataSource) {
+    this.networkDataSource = networkDataSource;
   }
 
   /**

@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestCell, IBestCellGroup } from "@core/ibestui";
 import { ColumnBase, MediumPaddingVerticalScroll, P100, P80, SpaceVerticalLarge } from "@core/designsystem";
 import { AppNavDestination } from "@core/components";
@@ -15,7 +16,7 @@ export struct NavigationPage {
    * 导航页面 ViewModel
    */
   @Local
-  private vm: NavigationViewModel = new NavigationViewModel();
+  private vm: NavigationViewModel = new NavigationViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
   /**
    * 窗口安全区状态
    */

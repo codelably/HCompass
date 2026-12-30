@@ -1,9 +1,8 @@
-import { ContextUtil } from "@core/util";
 import { NavigationHost } from "../navigation/NavigationHost";
 import EntryViewModel from "../viewmodel/EntryViewModel";
 
 /**
- * @file 应用首页，挂载全局 NavigationHost
+ * @file 应用首页，挂载本入口的 NavigationHost
  * @author Joker.X
  */
 @Entry
@@ -16,7 +15,7 @@ struct EntryPage {
    * @returns {void} 无返回值
    */
   aboutToAppear(): void {
-    const hostContext = ContextUtil.getHostCtx();
+    const hostContext = this.getUIContext().getHostContext();
     if (!hostContext) {
       console.error("[EntryPage] Failed to obtain host context.");
       return;

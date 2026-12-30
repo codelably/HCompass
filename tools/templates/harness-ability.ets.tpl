@@ -3,14 +3,13 @@ import { KeyboardAvoidMode, window } from '@kit.ArkUI';
 import { ModuleHost } from '@core/module';
 import { IBestInit } from '@ibestservices/ibest-ui-v2';
 import { HarnessWorkbenchModule } from '@package/harness-workbench';
-import { hosts } from '../HostStore';
 
 export default class EntryAbility extends UIAbility {
   private host: ModuleHost = new ModuleHost();
   private closed: boolean = false;
 
   onCreate(): void {
-    hosts.set(this.context, this.host);
+    this.host.attach(this.context);
     this.host.bindNavigation(new NavPathStack());
   }
 
@@ -26,13 +25,13 @@ export default class EntryAbility extends UIAbility {
       stage.getMainWindowSync().getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
       IBestInit(stage, this.context);
     } catch (err) {
+      this.host.destroy();
       console.error('Harness window initialization failed ' + (err as Error).message);
     }
   }
 
   onDestroy(): void {
     this.closed = true;
-    hosts.delete(this.context);
     this.host.destroy();
   }
 }

@@ -1,8 +1,8 @@
+import { Container } from '@core/di';
 import { BaseNetWorkViewModel } from "@core/base";
 import { Goods } from "@shared/types";
 import { NetworkResult } from "@core/network";
-import { IGoodsRepository } from "../services/IGoodsRepository";
-import { GoodsRepositoryImpl } from "../services/GoodsRepositoryImpl";
+import { IGoodsRepository, GOODS_REPOSITORY_KEY } from "../services/IGoodsRepository";
 
 /**
  * @file Network Demo 示例页 ViewModel
@@ -10,10 +10,15 @@ import { GoodsRepositoryImpl } from "../services/GoodsRepositoryImpl";
  */
 @ObservedV2
 export default class NetworkDemoViewModel extends BaseNetWorkViewModel<Goods> {
+  constructor(container: Container) {
+    super();
+    this.repository = container.resolve<IGoodsRepository>(GOODS_REPOSITORY_KEY);
+  }
+
   /**
    * 商品仓库
    */
-  private repository: IGoodsRepository = new GoodsRepositoryImpl();
+  private readonly repository: IGoodsRepository;
 
   /**
    * 请求商品详情数据

@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestCell, IBestCellGroup } from "@core/ibestui";
 import {
   ColumnBase,
@@ -23,7 +24,7 @@ export struct CorePage {
    * 核心页面 ViewModel
    */
   @Local
-  private vm: CoreViewModel = new CoreViewModel();
+  private vm: CoreViewModel = new CoreViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
   /**
    * 窗口安全区状态
    */

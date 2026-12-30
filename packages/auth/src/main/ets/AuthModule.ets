@@ -9,6 +9,7 @@ import { FeatureModule, RouteRegistry } from '@core/module';
 import { NavigationService, RouteGuard, RouteContext, GuardResult } from '@core/navigation';
 import { AuthRoutes, AUTH_NAV_SVC_KEY, AUTH_REPOSITORY_KEY, IAuthNavSvc, UserRoutes } from '@shared/contracts';
 import { IAuthRepository } from '@shared/contracts';
+import { AuthNetworkDataSourceImpl } from './services/datasource/AuthNetworkDataSourceImpl';
 import { AuthRepositoryImpl } from './services/AuthRepositoryImpl';
 import { loginNavBuilderWrapper } from './navigation/LoginNav';
 import { AuthNavSvcImpl } from './services/AuthNavSvcImpl';
@@ -30,8 +31,9 @@ export class AuthModule implements FeatureModule {
    */
   registerServices(container: Container): void {
     // 注册本模块服务
-    container.register<IAuthNavSvc>(AUTH_NAV_SVC_KEY, () => new AuthNavSvcImpl());
-    container.register<IAuthRepository>(AUTH_REPOSITORY_KEY, () => new AuthRepositoryImpl());
+    container.register<IAuthNavSvc>(AUTH_NAV_SVC_KEY, () => new AuthNavSvcImpl(container));
+    container.register<IAuthRepository>(AUTH_REPOSITORY_KEY, () =>
+      new AuthRepositoryImpl(new AuthNetworkDataSourceImpl(container)));
   }
 
   /**

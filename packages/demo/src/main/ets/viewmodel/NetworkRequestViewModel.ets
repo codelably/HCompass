@@ -1,9 +1,9 @@
+import { Container } from '@core/di';
 import { BaseViewModel } from "@core/base";
 import { RequestHelper, NetworkPageData } from "@core/network";
 import { ToastUtils } from "@core/util";
 import { Goods } from "@shared/types";
-import { GoodsRepositoryImpl } from "../services/GoodsRepositoryImpl";
-import { IGoodsRepository } from "../services/IGoodsRepository";
+import { IGoodsRepository, GOODS_REPOSITORY_KEY } from "../services/IGoodsRepository";
 import { GoodsSearchRequest } from "../models/GoodsSearchRequest";
 
 /**
@@ -12,6 +12,11 @@ import { GoodsSearchRequest } from "../models/GoodsSearchRequest";
  */
 @ObservedV2
 export default class NetworkRequestViewModel extends BaseViewModel {
+  constructor(container: Container) {
+    super();
+    this.repository = container.resolve<IGoodsRepository>(GOODS_REPOSITORY_KEY);
+  }
+
   /**
    * GET 请求加载状态
    */
@@ -25,13 +30,13 @@ export default class NetworkRequestViewModel extends BaseViewModel {
   /**
    * 商品仓库
    */
-  private repository: IGoodsRepository = new GoodsRepositoryImpl();
+  private readonly repository: IGoodsRepository;
 
   /**
    * 发起 GET 请求（商品详情）
    */
   requestGoodsDetail() {
-    RequestHelper.from<Goods>(this.repository.getGoodsInfo("1"))
+    RequestHelper.fromResult<Goods>(this.repository.getGoodsInfo("1"))
       .start((): void => {
         this.getLoading = true;
       })
@@ -52,7 +57,7 @@ export default class NetworkRequestViewModel extends BaseViewModel {
     const params: GoodsSearchRequest = new GoodsSearchRequest();
     params.page = 1;
     params.size = 20;
-    RequestHelper.from<NetworkPageData<Goods>>(this.repository.getGoodsPage(params))
+    RequestHelper.fromResult<NetworkPageData<Goods>>(this.repository.getGoodsPage(params))
       .start((): void => {
         this.postLoading = true;
       })

@@ -26,7 +26,7 @@ export class MainModule implements FeatureModule {
    */
   registerServices(container: Container): void {
     // 注册本模块的导航服务
-    container.register<IMainNavSvc>(MAIN_NAV_SVC_KEY, () => new MainNavSvcImpl());
+    container.register<IMainNavSvc>(MAIN_NAV_SVC_KEY, () => new MainNavSvcImpl(container));
   }
 
   /**

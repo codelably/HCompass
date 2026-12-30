@@ -12,15 +12,16 @@ const symbols = {
     constructor(stack) { this.stack = stack; this.guards = []; }
     registerGuard(guard) { this.guards.push(guard); }
     clearGuards() { this.guards = []; }
+    dispose() { this.clearGuards(); }
     navigateTo(route) { this.stack.push(route); }
   }
 };
-function load(file, names) {
+function load(file, names, bindings = symbols) {
   const source = readFileSync(path.join(__dirname, '..', file + '.ets'), 'utf8')
     .replace(/^import [^;]+;/gm, '').replace(/^export /gm, '');
   const js = stripTypeScriptTypes(source, { mode: 'transform' });
-  const values = new Function(...Object.keys(symbols), js + '\nreturn {' + names + '};')(...Object.values(symbols));
-  Object.assign(symbols, values);
+  const values = new Function(...Object.keys(bindings), js + '\nreturn {' + names + '};')(...Object.values(bindings));
+  Object.assign(bindings, values);
   return values;
 }
 load('core/di/src/main/ets/ServiceContainer', 'ServiceContainer');
@@ -113,9 +114,9 @@ test('宿主之间允许同名服务、路由和守卫，宿主内拒绝冲突',
 
 test('认证守卫绑定本入口，未登录转登录，已登录放行', async () => {
   let authenticated = false;
-  Object.assign(symbols, { UserRoutes: { Profile: 'profile' }, AuthRoutes: { Login: 'login' },
-    getUserState: () => ({ isLoggedIn: () => authenticated }) });
-  const { AuthModule } = load('packages/auth/src/main/ets/AuthModule', 'AuthModule');
+  const env = { UserRoutes: { Profile: 'profile' }, AuthRoutes: { Login: 'login' },
+    getUserState: () => ({ isLoggedIn: () => authenticated }) };
+  const { AuthModule } = load('packages/auth/src/main/ets/AuthModule', 'AuthModule', env);
   const h = new ModuleHost(), stack = [], nav = h.bindNavigation(stack);
   new AuthModule().registerGuards(nav);
   const guard = nav.guards[0], target = { targetRoute: 'profile' };
@@ -129,4 +130,208 @@ test('认证守卫绑定本入口，未登录转登录，已登录放行', async
   const missing = new ModuleHost().registry;
   missing.register({ moduleId: 'auth', registerGuards() {} });
   await assert.rejects(missing.bootstrap(), /registerGuards.*NavigationService/);
+});
+
+test('宿主独占上下文，失败释放后可重建，旧宿主不能解绑新宿主', async () => {
+  const owner = {}, old = new ModuleHost(), next = new ModuleHost();
+  old.attach(owner);
+  old.attach(owner);
+  assert.equal(ModuleHost.requireHost(owner), old);
+  assert.throws(() => next.attach(owner), /already attached/);
+  assert.throws(() => old.attach({}), /already attached/);
+  assert.throws(() => ModuleHost.requireHost(undefined), /No ModuleHost/);
+  const nav = old.bindNavigation([]);
+  old.registry.register({
+    moduleId: 'bad',
+    registerServices(c) { c.register('client', () => ({})); },
+    registerRoutes(r) { r.register('home', {}); },
+    registerGuards(n) { n.registerGuard({}); },
+    onInit() { throw Error('broken'); }
+  });
+  await assert.rejects(old.registry.bootstrap(), /bad \[onInit\] broken/);
+  assert.equal(ModuleHost.find(owner), undefined);
+  assert.equal(old.container.size, 0);
+  assert.equal(old.routes.getBuilder('home'), undefined);
+  assert.equal(nav.guards.length, 0);
+  assert.equal(old.registry.getDiagnostics()[0].error, 'broken');
+  assert.throws(() => old.attach(owner), /destroyed/);
+  assert.throws(() => old.container.register('late', () => 1), /disposed/);
+  assert.throws(() => old.routes.register('late', {}), /disposed/);
+  next.attach(owner);
+  await next.registry.bootstrap();
+  old.destroy();
+  assert.equal(ModuleHost.find(owner), next);
+  next.destroy();
+  assert.equal(ModuleHost.find(owner), undefined);
+});
+
+test('关闭先同步逆序取消和销毁，再异步逆序释放，错误隔离且关闭任务唯一', async () => {
+  const h = new ModuleHost(), log = [];
+  let ctx;
+  const feature = (moduleId) => ({
+    moduleId,
+    onInit(c) {
+      ctx = c;
+      c.onCancel(() => { log.push('cancel ' + moduleId); });
+      c.onCancel(() => { if (moduleId === 'b') throw Error('abort'); });
+      c.defer(() => { log.push('last ' + moduleId); });
+      c.defer(async () => {
+        await Promise.resolve();
+        log.push('first ' + moduleId);
+        if (moduleId === 'a') throw Error('drain');
+      });
+    },
+    onDestroy() {
+      assert.ok(h.container.has('service'));
+      log.push('destroy ' + moduleId);
+      if (moduleId === 'b') throw Error('destroy');
+    }
+  });
+  h.container.register('service', () => 1);
+  h.registry.registerAll([feature('a'), feature('b')]);
+  await h.registry.bootstrap();
+  const done = h.close();
+  assert.equal(h.close(), done);
+  assert.equal(ctx.isActive(), false);
+  assert.throws(() => ctx.defer(() => {}), /destroyed/);
+  assert.deepEqual(log, ['cancel b', 'cancel a', 'destroy b', 'destroy a']);
+  assert.equal(h.container.has('service'), false);
+  h.destroy();
+  assert.deepEqual(await done, [
+    { moduleId: 'b', phase: 'onCancel', error: 'abort' },
+    { moduleId: 'b', phase: 'onDestroy', error: 'destroy' },
+    { moduleId: 'a', phase: 'defer', error: 'drain' }
+  ]);
+  assert.deepEqual(log.slice(4), ['first b', 'last b', 'first a', 'last a']);
+});
+
+test('初始化中关闭会同步中止，等待在途任务退出才回收，不允许迟到注册', async () => {
+  const h = new ModuleHost(), entered = Promise.withResolvers(), exit = Promise.withResolvers(), log = [];
+  h.registry.register({
+    moduleId: 'waiting',
+    async onInit(ctx) {
+      ctx.onCancel(() => { log.push('cancel'); exit.resolve(); });
+      ctx.defer(() => { log.push('cleanup'); });
+      entered.resolve();
+      await exit.promise;
+      assert.equal(ctx.isActive(), false);
+      assert.throws(() => ctx.container.register('late', () => 1), /disposed/);
+      assert.throws(() => ctx.onCancel(() => {}), /destroyed/);
+      log.push('return');
+    }
+  });
+  const start = h.registry.bootstrap();
+  await entered.promise;
+  h.destroy();
+  assert.deepEqual(log, ['cancel']);
+  await assert.rejects(start, /destroyed/);
+  assert.deepEqual(await h.close(), []);
+  assert.deepEqual(log, ['cancel', 'return', 'cleanup']);
+});
+
+test('从未启动或依赖预检失败时同样释放，独立注册器不清空外部容器', async () => {
+  const h = new ModuleHost();
+  h.container.register('owned', () => 1);
+  h.registry.register({ moduleId: 'bad', dependencies: ['missing'] });
+  await assert.rejects(h.registry.bootstrap(), /Missing dependency/);
+  assert.equal(h.container.size, 0);
+  assert.equal(h.registry.getDiagnostics()[0].phase, 'dependencies');
+  await h.close();
+  const other = new ModuleHost();
+  other.container.register('external', () => 42);
+  const registry = new symbols.ModuleRegistry({
+    container: other.container, routeRegistry: other.routes, strict: true
+  });
+  registry.register({ moduleId: 'bad', dependencies: ['missing'] });
+  await assert.rejects(registry.bootstrap());
+  await registry.close();
+  assert.equal(other.container.resolve('external'), 42);
+  await other.close();
+  assert.equal(other.container.size, 0);
+});
+
+test('同一运行环境中切换全局容器，A 的真实主页导航仍只推入 A 栈', async () => {
+  const env = {
+    ...symbols, NavPathStack: class {}, MainRoutes: { Main: 'home' },
+    MAIN_NAV_SVC_KEY: 'main.nav', MainNavWrapper: {}
+  };
+  delete env.NavigationService;
+  delete env.ModuleHost;
+  load('core/di/src/main/ets/GlobalContainer', 'setContainer,getContainer,resetContainer', env);
+  load('core/navigation/src/main/ets/GuardManager', 'GuardManager', env);
+  load('core/navigation/src/main/ets/NavigationService', 'NavigationService', env);
+  const { ModuleHost: Host } = load('core/module/src/main/ets/ModuleHost', 'ModuleHost', env);
+  load('packages/main/src/main/ets/services/MainNavSvcImpl', 'MainNavSvcImpl', env);
+  load('packages/main/src/main/ets/MainModule', 'MainModule', env);
+  const a = new Host(), b = new Host(), paths = [];
+  for (const [id, host] of [['a', a], ['b', b]]) {
+    env.setContainer(host.container);
+    host.bindNavigation({
+      pushPath(item) { paths.push([id, item.name]); },
+      async pushDestinationByName(name) { paths.push([id, name]); }
+    });
+    host.registry.register(new env.MainModule());
+    await host.registry.bootstrap();
+  }
+  const service = a.container.resolve('main.nav');
+  service.toMain();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(paths, [['a', 'home']]);
+  b.destroy();
+  service.toMain();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(paths, [['a', 'home'], ['a', 'home']]);
+  const nav = a.container.resolve(env.CoreServiceKeys.NavigationService);
+  const gate = Promise.withResolvers();
+  let rejects = 0;
+  nav.registerGuard({
+    async canActivate(ctx) {
+      await gate.promise;
+      return ctx.targetRoute !== 'reject';
+    },
+    onReject() { rejects++; }
+  });
+  const push = nav.navigateTo('delayed');
+  const result = nav.navigateToForResult('result');
+  const direct = nav.navigateToWithResult('direct');
+  const rejected = nav.navigateTo('reject');
+  a.destroy();
+  gate.resolve(true);
+  assert.equal(await push, false);
+  assert.equal(await result, undefined);
+  assert.equal(await direct, false);
+  assert.equal(await rejected, false);
+  assert.equal(rejects, 0);
+  assert.equal(nav.getPathStack(), null);
+  assert.throws(() => nav.getStack(), /disposed/);
+  assert.equal(nav.getGuardManager().size, 0);
+  assert.throws(() => nav.registerGuard({}), /disposed/);
+  assert.equal(paths.length, 2);
+});
+
+test('并发获取用户信息按各自宿主的响应配置解析，fromResult 不读取全局容器', async () => {
+  let globalReads = 0;
+  const env = {
+    CoreServiceKeys: { HttpClient: Symbol('http') }, ObjectAssign: Object.assign,
+    getContainer() { globalReads++; throw Error('Unexpected global container'); }
+  };
+  load('core/network/src/main/ets/ResponseParser', 'DEFAULT_PARSER_CONFIG', env);
+  for (const name of ['DefaultResponseParser', 'NetworkResult', 'RequestHelper']) {
+    load('core/network/src/main/ets/' + name, name, env);
+  }
+  load('packages/user/src/main/ets/services/datasource/UserInfoNetworkDataSourceImpl',
+    'UserInfoNetworkDataSourceImpl', env);
+  const hosts = [new ModuleHost(), new ModuleHost()];
+  const requests = hosts.map((host, index) => {
+    const successCode = 201 + index, dataField = 'payload' + index;
+    host.container.register(env.CoreServiceKeys.HttpClient, () => ({
+      getConfig: () => ({ responseParser: { successCode, dataField, codeField: 'status' } }),
+      get: async () => ({ status: successCode, [dataField]: { id: index } })
+    }));
+    const source = new env.UserInfoNetworkDataSourceImpl(host.container);
+    return env.RequestHelper.fromResult(source.getPersonInfo()).toast(false).execute();
+  });
+  assert.deepEqual(await Promise.all(requests), [{ id: 0 }, { id: 1 }]);
+  assert.equal(globalReads, 0);
+  await Promise.all(hosts.map(host => host.close()));
 });

@@ -4,7 +4,7 @@ import { Auth, User } from "@shared/types";
 import { RequestHelper } from "@core/network";
 import { ContextUtil, PreferencesUtil } from "@core/util";
 import { preferences } from "@kit.ArkData";
-import { getContainer } from "@core/di";
+import { Container, getContainer } from "@core/di";
 import { IUserInfoRepository, USER_INFO_REPOSITORY_KEY } from "@shared/contracts";
 
 /**
@@ -112,13 +112,13 @@ export class UserState {
    * @example
   * getUserState().refreshUserInfo();
    */
-  refreshUserInfo(): void {
+  refreshUserInfo(container: Container = getContainer()): void {
     if (!this.isLoggedIn()) {
       return;
     }
-    const userInfoRepository = getContainer().tryResolve<IUserInfoRepository>(USER_INFO_REPOSITORY_KEY);
+    const userInfoRepository = container.tryResolve<IUserInfoRepository>(USER_INFO_REPOSITORY_KEY);
     if (userInfoRepository) {
-      RequestHelper.from<User>(userInfoRepository.getPersonInfo())
+      RequestHelper.fromResult<User>(userInfoRepository.getPersonInfo())
         .execute()
         .then((userInfo: User): void => {
           this.updateUserInfo(userInfo);

@@ -29,6 +29,13 @@ for (const preset of ['minimal', 'multi', 'full', 'no-demo']) {
     for (const file of ['signature', 'kits', 'local.properties', 'oh_modules', 'entry/build', 'core/module/oh_modules']) {
       assert.equal(fs.existsSync(path.join(dest, file)), false, file);
     }
+    for (const name of preset === 'multi' ? ['entry', 'second'] : ['entry']) {
+      const dir = path.join(dest, name, 'src/main/ets');
+      const ability = fs.readFileSync(path.join(dir, 'entryability/EntryAbility.ets'), 'utf8');
+      const page = fs.readFileSync(path.join(dir, 'view/EntryPage.ets'), 'utf8');
+      assert.match(ability, /host\.attach\((?:this\.)?context\)/);
+      assert.doesNotMatch(ability + page, /HostStore|(?:get|set)(?:Container|ModuleRegistry)\(/);
+    }
     // Hvigor validates referenced files even when obfuscation is disabled.
     for (const {srcPath} of JSON.parse(profile).modules) {
       const dir = path.join(dest, srcPath);

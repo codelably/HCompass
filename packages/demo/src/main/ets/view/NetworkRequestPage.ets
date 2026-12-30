@@ -1,3 +1,4 @@
+import { ModuleHost } from '@core/module';
 import { IBestButton } from "@core/ibestui";
 import { ColumnBase, MediumPaddingVerticalScroll, P100, SpaceVerticalLarge } from "@core/designsystem";
 import { AppNavDestination } from "@core/components";
@@ -13,7 +14,7 @@ export struct NetworkRequestPage {
    * 通用网络请求示例页 ViewModel
    */
   @Local
-  private vm: NetworkRequestViewModel = new NetworkRequestViewModel();
+  private vm: NetworkRequestViewModel = new NetworkRequestViewModel(ModuleHost.requireHost(this.getUIContext().getHostContext()).container);
 
   /**
    * 构建通用网络请求示例页

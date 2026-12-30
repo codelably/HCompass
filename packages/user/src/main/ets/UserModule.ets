@@ -9,6 +9,7 @@ import { FeatureModule, RouteRegistry } from '@core/module';
 import { IUserInfoRepository, IUserNavSvc,
   UserRoutes,
   USER_INFO_REPOSITORY_KEY, USER_NAV_SVC_KEY } from '@shared/contracts';
+import { UserInfoNetworkDataSourceImpl } from './services/datasource/UserInfoNetworkDataSourceImpl';
 import { UserInfoRepositoryImpl } from './services/UserInfoRepositoryImpl';
 import { profileNavBuilderWrapper } from './navigation/ProfileNav';
 import { UserNavSvcImpl } from './services/UserNavSvcImpl';
@@ -30,8 +31,9 @@ export class UserModule implements FeatureModule {
    */
   registerServices(container: Container): void {
     // 注册本模块服务
-    container.register<IUserNavSvc>(USER_NAV_SVC_KEY, () => new UserNavSvcImpl());
-    container.register<IUserInfoRepository>(USER_INFO_REPOSITORY_KEY, () => new UserInfoRepositoryImpl());
+    container.register<IUserNavSvc>(USER_NAV_SVC_KEY, () => new UserNavSvcImpl(container));
+    container.register<IUserInfoRepository>(USER_INFO_REPOSITORY_KEY, () =>
+      new UserInfoRepositoryImpl(new UserInfoNetworkDataSourceImpl(container)));
   }
 
   /**

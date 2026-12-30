@@ -137,7 +137,6 @@ function init(destination, preset, bundle) {
         mainElement: ability, deviceTypes: ['phone','tablet','2in1'], deliveryWithInstall: true,
         installationFree: false, pages: '$profile:main_pages', abilities: [definition] } });
       const template = file => read(path.join(__dirname, 'templates', file + '.ets.tpl'));
-      write(path.join(dir, 'src/main/ets/HostStore.ets'), template('store'));
       if (harness) {
         include(path.join(root, 'packages/harness-workbench'));
         for (const [scope, key] of [['AppScope', 'app_name'], ['entry/src/main', 'EntryAbility_label']]) {
